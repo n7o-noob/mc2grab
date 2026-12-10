@@ -154,6 +154,7 @@
   }
 
   const axes = {
+    // UV row 0 is the back edge on top, but the front edge when viewed from below.
     top:    { normal: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },
     bottom: { normal: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },
     right:  { normal: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
