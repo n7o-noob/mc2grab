@@ -77,7 +77,7 @@
         </div>
       </details>
 
-      <details class="inspector-panel" open>
+      <details class="inspector-panel">
         <summary>Mesh &amp; Layer Settings</summary>
         <div class="panel-content settings">
           <label class="field-control">Level Title<input id="level-title" type="text" maxlength="80" value="Minecraft Skin"></label>
@@ -109,7 +109,7 @@
         </div>
       </details>
 
-      <details class="inspector-panel" open>
+      <details class="inspector-panel">
         <summary>Rigging &amp; Baseplate</summary>
         <div class="panel-content settings">
           <label class="check-control"><input id="split-arm-rig" type="checkbox" checked><span>Split Arm Rig (Elbows)</span></label>
@@ -118,14 +118,18 @@
             <div class="figure-title">Preview Visibility</div>
             <div class="figure-grid">
               <span></span><label><input type="checkbox" data-limb="Head" checked><span>Head</span></label><span></span>
-              <label class="arm-single"><input type="checkbox" data-limb="RightArm" checked><span>R-Arm</span></label>
+              <div class="figure-arm">
+                <label class="arm-single"><input type="checkbox" data-limb="RightArm" checked><span>R-Arm</span></label>
+                <label class="arm-split" hidden><input type="checkbox" data-limb="RightUpperArm" checked><span>R-Upper</span></label>
+                <label class="arm-split" hidden><input type="checkbox" data-limb="RightLowerArm" checked><span>R-Forearm</span></label>
+              </div>
               <label><input type="checkbox" data-limb="Torso" checked><span>Torso</span></label>
-              <label class="arm-single"><input type="checkbox" data-limb="LeftArm" checked><span>L-Arm</span></label>
-              <label class="arm-split" hidden><input type="checkbox" data-limb="RightUpperArm" checked><span>R-Upper</span></label>
-              <label class="arm-split" hidden><input type="checkbox" data-limb="RightLowerArm" checked><span>R-Forearm</span></label>
-              <label class="arm-split" hidden><input type="checkbox" data-limb="LeftUpperArm" checked><span>L-Upper</span></label>
-              <label class="arm-split" hidden><input type="checkbox" data-limb="LeftLowerArm" checked><span>L-Forearm</span></label>
-              <span></span><label><input type="checkbox" data-limb="RightLeg" checked><span>R-Leg</span></label><label><input type="checkbox" data-limb="LeftLeg" checked><span>L-Leg</span></label>
+              <div class="figure-arm">
+                <label class="arm-single"><input type="checkbox" data-limb="LeftArm" checked><span>L-Arm</span></label>
+                <label class="arm-split" hidden><input type="checkbox" data-limb="LeftUpperArm" checked><span>L-Upper</span></label>
+                <label class="arm-split" hidden><input type="checkbox" data-limb="LeftLowerArm" checked><span>L-Forearm</span></label>
+              </div>
+              <span></span><div class="figure-legs"><label><input type="checkbox" data-limb="RightLeg" checked><span>R-Leg</span></label><label><input type="checkbox" data-limb="LeftLeg" checked><span>L-Leg</span></label></div><span></span>
             </div>
           </div>
           <p id="transparent-count" class="status-text" aria-live="polite">Transparent Blocks Used: 0 / 20</p>

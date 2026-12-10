@@ -58,6 +58,7 @@ h1 { margin: 0; color: #f0f2f3; font-size: 13px; font-weight: 700; letter-spacin
 }
 .top-actions { gap: 5px; }
 .top-actions button, .top-actions .button { min-height: 25px; padding: 3px 7px; }
+.top-actions #grid-toggle[aria-pressed="true"] { color: var(--mint); border-color: #00ff8066; }
 .file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .inspector-toggle { display: none; }
 
@@ -97,6 +98,8 @@ h1 { margin: 0; color: #f0f2f3; font-size: 13px; font-weight: 700; letter-spacin
   background: var(--recessed);
   border-left: 1px solid var(--border);
 }
+.tool.inspector-collapsed .inspector { display: none; }
+.tool.inspector-collapsed .viewport { right: 0; }
 .inspector-panel { flex: 0 0 auto; background: var(--panel); border-bottom: 1px solid var(--border); }
 .inspector-panel summary {
   position: sticky;
@@ -122,7 +125,7 @@ h1 { margin: 0; color: #f0f2f3; font-size: 13px; font-weight: 700; letter-spacin
 .check-control input { accent-color: var(--mint); margin: 0; }
 .layer-picker, .setting-group { min-width: 0; margin: 0; padding: 0; border: 0; }
 .layer-picker legend, .setting-group legend { margin-bottom: 5px; padding: 0; color: var(--muted); font-size: 10px; }
-.layer-picker { display: flex; gap: 4px; align-items: center; }
+.layer-picker { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .layer-picker legend { flex-basis: 100%; }
 .layer-picker label { position: relative; flex: 1; cursor: pointer; }
 .layer-picker input, .segmented input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -194,7 +197,10 @@ h1 { margin: 0; color: #f0f2f3; font-size: 13px; font-weight: 700; letter-spacin
 .mini-figure { padding-top: 4px; border-top: 1px solid var(--border); }
 .figure-title { margin-bottom: 7px; color: var(--muted); font-size: 10px; }
 .figure-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; align-items: center; }
-.figure-grid label { min-width: 0; cursor: pointer; }
+.figure-grid label { position: relative; min-width: 0; cursor: pointer; }
+.figure-arm { display: flex; flex-direction: column; gap: 3px; }
+.figure-legs { display: flex; gap: 4px; }
+.figure-legs label { flex: 1; }
 .figure-grid label span {
   display: block;
   overflow: hidden;
@@ -259,7 +265,8 @@ h1 { margin: 0; color: #f0f2f3; font-size: 13px; font-weight: 700; letter-spacin
 @media (max-width: 720px) {
   .brand { gap: 5px; }
   .topbar { padding: 0 5px; }
-  .top-actions { gap: 3px; }
+  .top-actions { flex: 1 1 auto; min-width: 0; justify-content: flex-end; gap: 3px; overflow-x: auto; scrollbar-width: none; }
+  .top-actions::-webkit-scrollbar { display: none; }
   .top-actions .button, .top-actions button { padding: 3px 5px; font-size: 10px; }
   .viewport { right: 0; }
   .inspector { width: min(320px, 92vw); box-shadow: -8px 0 24px #0008; }
@@ -274,5 +281,4 @@ h1 { margin: 0; color: #f0f2f3; font-size: 13px; font-weight: 700; letter-spacin
   .stats { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
   .top-actions { gap: 2px; }
   .top-actions .button, .top-actions button { min-height: 23px; padding: 2px 4px; font-size: 9px; }
-  .top-actions #grid-toggle { display: none; }
 }

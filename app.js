@@ -6,7 +6,8 @@
     uv: $("uv-canvas"), grid: $("grid-toggle"), savePng: $("save-png"),
     splitArms: $("split-arm-rig"), tolerance: $("color-tolerance"),
     toleranceValue: $("tolerance-value"), baseplate: $("include-baseplate"),
-    showOuter: $("show-outer"), inspector: $("inspector"), inspectorToggle: $("inspector-toggle"),
+    showOuter: $("show-outer"), mirrorToggle: $("mirror-toggle"),
+    inspector: $("inspector"), inspectorToggle: $("inspector-toggle"),
     armDetection: $("arm-detection"), transparent: $("transparent-count"),
     warning: $("trans-warning"), title: $("level-title"), export: $("export-button"),
     exportStatus: $("export-status"), stats: $("preview-stats"),
@@ -25,8 +26,8 @@
   let activeTool = "orbit", editLayer = "base", gridVisible = true, outerVisible = true;
   let activeColor = { r: 0, g: 255, b: 128, a: 255 }, hsv = { h: 150, s: 1, v: 1 };
   let undoStack = [], redoStack = [], strokeStart = null, strokeChanged = false;
-  let paintingPointer = null, uvPaintingPointer = null, lastPaintPoint = null;
-  let uvSource = null, recentColors = [], pickerDrag = null;
+  let paintingPointer = null, uvPaintingPointer = null, lastPaintPoint = null, lastUVPoint = null;
+  let uvSource = null, recentColors = [], pickerDrag = null, lastPreviewScale = null;
 
   // Skin UVs are split differently for left limbs; minecraft apparently needed the extra hassle.
   function partSpecs(slim) {
@@ -137,7 +138,7 @@
     scene.background = null;
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     camera.position.set(15, 13, 22);
-    const grid = new THREE.GridHelper(40, 40, 0x222226, 0x222226);
+    const grid = new THREE.GridHelper(40, 40, 0x2a2f34, 0x2a2f34);
     grid.position.y = -0.02;
     scene.add(grid);
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -726,8 +727,16 @@
     }
     const s = Number(ui.scale.value);
     three.root.position.y = 0;
-    three.controls.target.set(0, 4 * (s / .25), 0);
-    three.camera.position.set(15 * (s / .25), 13 * (s / .25), 22 * (s / .25));
+    if (lastPreviewScale === null) {
+      three.controls.target.set(0, 4 * (s / .25), 0);
+      three.camera.position.set(15 * (s / .25), 13 * (s / .25), 22 * (s / .25));
+    } else if (lastPreviewScale !== s) {
+      const offset = three.camera.position.clone().sub(three.controls.target);
+      const ratio = s / lastPreviewScale;
+      three.controls.target.set(0, 4 * (s / .25), 0);
+      three.camera.position.copy(three.controls.target).addScaledVector(offset, ratio);
+    }
+    lastPreviewScale = s;
     three.controls.update();
     const emptyMessage = $("preview-empty");
     emptyMessage.hidden = true;
@@ -757,6 +766,478 @@
     drawUV();
   }
 
+  function drawUV() {
+    const context = ui.uv.getContext("2d");
+    context.clearRect(0, 0, ui.uv.width, ui.uv.height);
+    if (!skinPixels) return;
+    if (!uvSource) {
+      uvSource = document.createElement("canvas");
+      uvSource.width = uvSource.height = 64;
+    }
+    const sourceContext = uvSource.getContext("2d");
+    sourceContext.putImageData(new ImageData(new Uint8ClampedArray(skinPixels), 64, 64), 0, 0);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(uvSource, 0, 0, ui.uv.width, ui.uv.height);
+    if (gridVisible) {
+      const stepX = ui.uv.width / 64, stepY = ui.uv.height / 64;
+      context.beginPath();
+      context.strokeStyle = "rgba(0, 0, 0, .48)";
+      context.lineWidth = 1;
+      for (let i = 0; i <= 64; i++) {
+        const x = Math.round(i * stepX) + .5, y = Math.round(i * stepY) + .5;
+        context.moveTo(x, 0); context.lineTo(x, ui.uv.height);
+        context.moveTo(0, y); context.lineTo(ui.uv.width, y);
+      }
+      context.stroke();
+    }
+  }
+
+  function currentParts() {
+    return lastBuild?.parts || [];
+  }
+
+  function layerRegions(layer = editLayer) {
+    const regions = [];
+    for (const part of currentParts()) for (const face of faces) {
+      const rect = part[layer][face];
+      if (rect?.[2] && rect?.[3]) regions.push({ part, face, rect, area: rect[2] * rect[3] });
+    }
+    return regions;
+  }
+
+  function uvRegionAt(x, y, layer = editLayer) {
+    return layerRegions(layer)
+      .filter(({ rect }) => x >= rect[0] && y >= rect[1] && x < rect[0] + rect[2] && y < rect[1] + rect[3])
+      .sort((a, b) => b.area - a.area)[0] || null;
+  }
+
+  function uvPoint(event) {
+    const bounds = ui.uv.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
+    return {
+      x: Math.max(0, Math.min(63, Math.floor((event.clientX - bounds.left) / bounds.width * 64))),
+      y: Math.max(0, Math.min(63, Math.floor((event.clientY - bounds.top) / bounds.height * 64)))
+    };
+  }
+
+  function pixelIndex(x, y) {
+    return (y * 64 + x) * 4;
+  }
+
+  function readSkinPixel(x, y) {
+    const index = pixelIndex(x, y);
+    return [skinPixels[index], skinPixels[index + 1], skinPixels[index + 2], skinPixels[index + 3]];
+  }
+
+  function writeSkinPixel(x, y, rgba) {
+    if (x < 0 || x >= 64 || y < 0 || y >= 64) return false;
+    const index = pixelIndex(x, y);
+    if (skinPixels[index] === rgba[0] && skinPixels[index + 1] === rgba[1] &&
+        skinPixels[index + 2] === rgba[2] && skinPixels[index + 3] === rgba[3]) return false;
+    for (let channel = 0; channel < 4; channel++) skinPixels[index + channel] = rgba[channel];
+    strokeChanged = true;
+    return true;
+  }
+
+  function beginEdit() {
+    if (!skinPixels || strokeStart) return;
+    strokeStart = new Uint8ClampedArray(skinPixels);
+    strokeChanged = false;
+    lastPaintPoint = new Set();
+  }
+
+  function syncHistoryButtons() {
+    ui.undo.disabled = undoStack.length === 0;
+    ui.redo.disabled = redoStack.length === 0;
+  }
+
+  function finishEdit() {
+    if (!strokeStart) return;
+    if (strokeChanged) {
+      undoStack.push(strokeStart);
+      if (undoStack.length > 50) undoStack.shift();
+      redoStack = [];
+      syncHistoryButtons();
+      ui.status.textContent = "Skin edited // use Save PNG to keep texture changes";
+      updateBuild();
+    } else drawUV();
+    strokeStart = null;
+    strokeChanged = false;
+    lastPaintPoint = null;
+    lastUVPoint = null;
+  }
+
+  function applyUVStrokePoint(point, event) {
+    if (activeTool === "bucket" && lastUVPoint) {
+      lastUVPoint = point;
+      return;
+    }
+    if (lastUVPoint) {
+      const dx = point.x - lastUVPoint.x, dy = point.y - lastUVPoint.y;
+      const steps = Math.max(Math.abs(dx), Math.abs(dy));
+      for (let step = 1; step <= steps; step++) {
+        const x = Math.round(lastUVPoint.x + dx * step / steps);
+        const y = Math.round(lastUVPoint.y + dy * step / steps);
+        applyPaint(x, y, uvRegionAt(x, y), event.shiftKey);
+      }
+    } else applyPaint(point.x, point.y, uvRegionAt(point.x, point.y), event.shiftKey);
+    lastUVPoint = point;
+    drawUV();
+  }
+
+  function undoEdit(redo = false) {
+    const source = redo ? redoStack : undoStack;
+    const destination = redo ? undoStack : redoStack;
+    if (!source.length || !skinPixels) return;
+    destination.push(new Uint8ClampedArray(skinPixels));
+    skinPixels = source.pop();
+    syncHistoryButtons();
+    ui.status.textContent = redo ? "Edit restored" : "Edit undone";
+    updateBuild();
+  }
+
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+    let h = 0;
+    if (delta) {
+      if (max === r) h = ((g - b) / delta) % 6;
+      else if (max === g) h = (b - r) / delta + 2;
+      else h = (r - g) / delta + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { h, s: max ? delta / max : 0, v: max };
+  }
+
+  function hsvToRgb(h, s, v) {
+    const c = v * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = v - c;
+    const sector = Math.floor(h / 60) % 6;
+    const rgb = [
+      [c, x, 0], [x, c, 0], [0, c, x],
+      [0, x, c], [x, 0, c], [c, 0, x]
+    ][sector].map((value) => Math.round((value + m) * 255));
+    return { r: rgb[0], g: rgb[1], b: rgb[2] };
+  }
+
+  function colorHex(color = activeColor) {
+    return `#${[color.r, color.g, color.b].map((value) => value.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+  }
+
+  function updateColorUI() {
+    ui.colorSwatch.style.backgroundColor = `rgba(${activeColor.r}, ${activeColor.g}, ${activeColor.b}, ${activeColor.a / 255})`;
+    ui.colorLabel.textContent = colorHex();
+    if (document.activeElement !== ui.hex) ui.hex.value = colorHex();
+    ui.alpha.value = activeColor.a;
+    ui.alphaValue.value = `${activeColor.a}`;
+    ui.hue.value = `${hsv.h}`;
+    ui.saturationValue.style.backgroundImage =
+      `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(${hsv.h} 100% 50%))`;
+    ui.svMarker.style.left = `${hsv.s * 100}%`;
+    ui.svMarker.style.top = `${(1 - hsv.v) * 100}%`;
+  }
+
+  function setBrushColor(color, updateHsv = true) {
+    activeColor = {
+      r: Math.max(0, Math.min(255, Math.round(color.r))),
+      g: Math.max(0, Math.min(255, Math.round(color.g))),
+      b: Math.max(0, Math.min(255, Math.round(color.b))),
+      a: Math.max(0, Math.min(255, Math.round(color.a)))
+    };
+    if (updateHsv) hsv = rgbToHsv(activeColor.r, activeColor.g, activeColor.b);
+    updateColorUI();
+  }
+
+  function rememberColor() {
+    const color = { ...activeColor };
+    recentColors = [color, ...recentColors.filter((entry) => colorHex(entry) !== colorHex(color))].slice(0, 8);
+    ui.recent.replaceChildren(...recentColors.map((entry) => {
+      const swatch = document.createElement("button");
+      swatch.type = "button";
+      swatch.style.backgroundColor = `rgba(${entry.r}, ${entry.g}, ${entry.b}, ${entry.a / 255})`;
+      swatch.title = `${colorHex(entry)} / alpha ${entry.a}`;
+      swatch.dataset.color = [entry.r, entry.g, entry.b, entry.a].join(",");
+      return swatch;
+    }));
+  }
+
+  function mirrorTarget(region, x, y) {
+    if (!region || !ui.mirrorToggle.checked) return null;
+    const { part, face, rect } = region;
+    let targetPart = part, targetFace = face;
+    if (part.name === "Head" || part.name === "Torso") {
+      if (face === "right") targetFace = "left";
+      else if (face === "left") targetFace = "right";
+    } else if (part.name.includes("Right")) {
+      targetPart = currentParts().find((candidate) => candidate.name === part.name.replace("Right", "Left"));
+    } else if (part.name.includes("Left")) {
+      targetPart = currentParts().find((candidate) => candidate.name === part.name.replace("Left", "Right"));
+    } else return null;
+    if (!targetPart) return null;
+    const targetRect = targetPart[editLayer][targetFace];
+    return {
+      x: targetRect[0] + targetRect[2] - 1 - Math.floor((x - rect[0]) * targetRect[2] / rect[2]),
+      y: targetRect[1] + Math.floor((y - rect[1]) * targetRect[3] / rect[3]),
+      region: { part: targetPart, face: targetFace, rect: targetRect, area: targetRect[2] * targetRect[3] }
+    };
+  }
+
+  function brushColorAt(x, y, shiftKey = false) {
+    const original = readSkinPixel(x, y);
+    if (activeTool === "eraser") return [original[0], original[1], original[2], 0];
+    if (activeTool === "lighten") {
+      const factor = Number(ui.brushIntensity.value) / 100;
+      const darken = shiftKey;
+      return [
+        ...original.slice(0, 3).map((channel) => Math.round(darken ? channel * (1 - factor) : channel + (255 - channel) * factor)),
+        original[3]
+      ];
+    }
+    if (activeTool === "noise") {
+      const color = rgbToHsv(activeColor.r, activeColor.g, activeColor.b);
+      const amount = Number(ui.brushIntensity.value) / 100;
+      const jitter = (Math.random() * 2 - 1) * amount;
+      const toned = hsvToRgb(color.h, Math.max(0, Math.min(1, color.s + jitter)), Math.max(0, Math.min(1, color.v + jitter)));
+      return [toned.r, toned.g, toned.b, activeColor.a];
+    }
+    return [activeColor.r, activeColor.g, activeColor.b, activeColor.a];
+  }
+
+  function paintOne(x, y, shiftKey = false) {
+    const key = `${x},${y}`;
+    if (lastPaintPoint?.has(key)) return null;
+    if (!lastPaintPoint) lastPaintPoint = new Set();
+    lastPaintPoint.add(key);
+    const color = brushColorAt(x, y, shiftKey);
+    writeSkinPixel(x, y, color);
+    return color;
+  }
+
+  function floodFill(x, y, region) {
+    const rect = region?.rect || [0, 0, 64, 64];
+    const [left, top, width, height] = rect;
+    if (x < left || x >= left + width || y < top || y >= top + height) return;
+    const seed = readSkinPixel(x, y);
+    const same = (px) => px[0] === seed[0] && px[1] === seed[1] && px[2] === seed[2] && px[3] === seed[3];
+    const pending = [[x, y]], visited = new Uint8Array(64 * 64);
+    while (pending.length) {
+      const [px, py] = pending.pop(), id = py * 64 + px;
+      if (visited[id]) continue;
+      visited[id] = 1;
+      if (px < left || px >= left + width || py < top || py >= top + height || !same(readSkinPixel(px, py))) continue;
+      const color = paintOne(px, py);
+      const mirrored = mirrorTarget(region, px, py);
+      if (mirrored && color) writeSkinPixel(mirrored.x, mirrored.y, color);
+      pending.push([px - 1, py], [px + 1, py], [px, py - 1], [px, py + 1]);
+    }
+  }
+
+  function applyPaint(x, y, region, shiftKey = false, samplePoint = null) {
+    if (!skinPixels) return;
+    if (activeTool === "eyedropper") {
+      const [r, g, b, a] = readSkinPixel(samplePoint?.x ?? x, samplePoint?.y ?? y);
+      setBrushColor({ r, g, b, a });
+      return;
+    }
+    if (activeTool === "orbit") return;
+    if (activeTool === "bucket") {
+      floodFill(x, y, region);
+      return;
+    }
+    const color = paintOne(x, y, shiftKey);
+    const mirrored = mirrorTarget(region, x, y);
+    if (mirrored && color) writeSkinPixel(mirrored.x, mirrored.y, color);
+    drawUV();
+  }
+
+  function pixelFrom3DHit(intersection) {
+    let object = intersection.object;
+    while (object && !object.userData.partName) object = object.parent;
+    if (!object?.userData.partName || !intersection.face) return null;
+    const part = currentParts().find((candidate) => candidate.name === object.userData.partName);
+    if (!part) return null;
+    const normal = intersection.face.normal;
+    let face;
+    if (Math.abs(normal.y) > .5) face = normal.y > 0 ? "top" : "bottom";
+    else if (Math.abs(normal.x) > .5) face = normal.x < 0 ? "right" : "left";
+    else face = normal.z > 0 ? "front" : "back";
+    const axis = axes[face], scale = Number(ui.scale.value);
+    const center = part.pivot.map((value, i) => (value + part.centerOffset[i]) * scale);
+    const relative = [
+      (intersection.point.x - center[0]) / scale,
+      (intersection.point.y - center[1]) / scale,
+      (intersection.point.z - center[2]) / scale
+    ];
+    const dot = (vector) => relative[0] * vector[0] + relative[1] * vector[1] + relative[2] * vector[2];
+    const uSize = Math.abs(axis.u[0]) ? part.dims[0] : Math.abs(axis.u[1]) ? part.dims[1] : part.dims[2];
+    const vSize = Math.abs(axis.v[0]) ? part.dims[0] : Math.abs(axis.v[1]) ? part.dims[1] : part.dims[2];
+    const col = Math.max(0, Math.min(uSize - 1, Math.floor(dot(axis.u) + uSize / 2)));
+    const row = Math.max(0, Math.min(vSize - 1, Math.floor(vSize / 2 - dot(axis.v))));
+    const pixelAtLayer = (layer) => {
+      const rect = part[layer][face];
+      return {
+        x: rect[0] + Math.min(rect[2] - 1, Math.floor(col * rect[2] / uSize)),
+        y: rect[1] + Math.min(rect[3] - 1, Math.floor(row * rect[3] / vSize)),
+        region: { part, face, rect, area: rect[2] * rect[3] }
+      };
+    };
+    const edit = pixelAtLayer(editLayer);
+    const sampled = pixelAtLayer(object.userData.isOuter && ui.showOuter.checked ? "outer" : "base");
+    return { ...edit, sampleX: sampled.x, sampleY: sampled.y };
+  }
+
+  function pick3DPixel(event) {
+    if (!three || !lastBuild) return null;
+    const bounds = three.renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((event.clientY - bounds.top) / bounds.height) * 2 + 1
+    );
+    three.scene.updateMatrixWorld(true);
+    three.raycaster.setFromCamera(pointer, three.camera);
+    const visibleGroups = three.root.children.filter((group) => group.visible);
+    const hits = three.raycaster.intersectObjects(visibleGroups, true);
+    for (const hit of hits) {
+      if (hit.object.userData.paintIgnore) continue;
+      const point = pixelFrom3DHit(hit);
+      if (point) return point;
+    }
+    return null;
+  }
+
+  function bind3DPainting(canvas) {
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || activeTool === "orbit") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      paintingPointer = event.pointerId;
+      canvas.setPointerCapture(event.pointerId);
+      three.controls.enabled = false;
+      beginEdit();
+      const point = pick3DPixel(event);
+      if (point) {
+        applyPaint(point.x, point.y, point.region, event.shiftKey, { x: point.sampleX, y: point.sampleY });
+        drawUV();
+      }
+    }, true);
+    canvas.addEventListener("pointermove", (event) => {
+      if (paintingPointer !== event.pointerId || !(event.buttons & 1) || activeTool === "bucket") return;
+      const point = pick3DPixel(event);
+      if (point) {
+        applyPaint(point.x, point.y, point.region, event.shiftKey, { x: point.sampleX, y: point.sampleY });
+        drawUV();
+      }
+    });
+    const endStroke = (event) => {
+      if (paintingPointer !== event.pointerId) return;
+      paintingPointer = null;
+      three.controls.enabled = true;
+      finishEdit();
+    };
+    canvas.addEventListener("pointerup", endStroke);
+    canvas.addEventListener("pointercancel", endStroke);
+  }
+
+  function updateHueColor() {
+    const color = hsvToRgb(hsv.h, hsv.s, hsv.v);
+    setBrushColor({ ...color, a: activeColor.a }, false);
+  }
+
+  function updateSaturationValue(event) {
+    const bounds = ui.saturationValue.getBoundingClientRect();
+    hsv.s = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    hsv.v = 1 - Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+    updateHueColor();
+  }
+
+  function updateSVFromPointer(event) {
+    if (!(event.buttons & 1)) return;
+    updateSaturationValue(event);
+  }
+
+  function closeColorPicker() {
+    if (!ui.picker.hidden) rememberColor();
+    ui.picker.hidden = true;
+  }
+
+  function saveEditedPng() {
+    if (!skinPixels) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext("2d");
+    context.putImageData(new ImageData(new Uint8ClampedArray(skinPixels), 64, 64), 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        ui.status.textContent = "PNG save failed: couldn't encode the edited skin";
+        return;
+      }
+      const url = URL.createObjectURL(blob), link = document.createElement("a");
+      link.href = url;
+      link.download = `${(ui.title.value.trim() || "minecraft-skin").replace(/[^\w-]+/g, "_")}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      ui.status.textContent = "Edited 64×64 PNG saved";
+    }, "image/png");
+  }
+
+  function layerPixelLocations(layer) {
+    const locations = new Set();
+    for (const part of partSpecs(
+      checkedValue("arm-mode") === "slim" || (checkedValue("arm-mode") === "auto" && detectedSlim)
+    )) for (const face of faces) {
+      const [x, y, width, height] = part[layer][face];
+      for (let row = 0; row < height; row++) for (let col = 0; col < width; col++)
+        locations.add((y + row) * 64 + x + col);
+    }
+    return locations;
+  }
+
+  function transferLayer(sourceLayer, targetLayer, merge = false) {
+    if (!skinPixels) return;
+    beginEdit();
+    if (sourceLayer === "clear") {
+      for (const id of layerPixelLocations("outer")) {
+        const x = id % 64, y = Math.floor(id / 64), px = readSkinPixel(x, y);
+        writeSkinPixel(x, y, [px[0], px[1], px[2], 0]);
+      }
+    } else {
+      const parts = partSpecs(checkedValue("arm-mode") === "slim" ||
+        (checkedValue("arm-mode") === "auto" && detectedSlim));
+      const visited = new Set();
+      for (const part of parts) for (const face of faces) {
+        const source = part[sourceLayer][face], target = part[targetLayer][face];
+        const width = Math.min(source[2], target[2]), height = Math.min(source[3], target[3]);
+        for (let row = 0; row < height; row++) for (let col = 0; col < width; col++) {
+          const sx = source[0] + col, sy = source[1] + row;
+          const tx = target[0] + col, ty = target[1] + row, id = `${sx},${sy},${tx},${ty}`;
+          if (visited.has(id)) continue;
+          visited.add(id);
+          const from = readSkinPixel(sx, sy), to = readSkinPixel(tx, ty);
+          if (merge) {
+            const a = from[3] / 255, under = to[3] / 255, alpha = a + under * (1 - a);
+            const merged = alpha ? [
+              Math.round((from[0] * a + to[0] * under * (1 - a)) / alpha),
+              Math.round((from[1] * a + to[1] * under * (1 - a)) / alpha),
+              Math.round((from[2] * a + to[2] * under * (1 - a)) / alpha),
+              Math.round(alpha * 255)
+            ] : [0, 0, 0, 0];
+            writeSkinPixel(tx, ty, merged);
+            writeSkinPixel(sx, sy, [from[0], from[1], from[2], 0]);
+          } else writeSkinPixel(tx, ty, from);
+        }
+      }
+    }
+    finishEdit();
+  }
+
+  function setActiveTool(tool) {
+    activeTool = tool;
+    ui.toolButtons.forEach((button) => button.setAttribute("aria-pressed", `${button.dataset.tool === tool}`));
+  }
+
   function processSkinImage(image, label) {
     const width = image.naturalWidth || image.width;
     const height = image.naturalHeight || image.height;
@@ -769,7 +1250,10 @@
     if (!ctx) throw new Error("couldn't read the skin image");
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, 0, 0, 64, 64);
-    skinPixels = ctx.getImageData(0, 0, 64, 64).data;
+    skinPixels = new Uint8ClampedArray(ctx.getImageData(0, 0, 64, 64).data);
+    undoStack = [];
+    redoStack = [];
+    syncHistoryButtons();
     detectedSlim = skinPixels[(44 * 64 + 50) * 4 + 3] === 0;
     $("preview-empty").hidden = true;
     ui.armDetection.textContent = `auto · ${detectedSlim ? "3px" : "4px"}`;
@@ -827,8 +1311,22 @@
   ui.file.addEventListener("change", async (event) => {
     try { await loadImage(event.target.files[0], event.target.files[0]?.name); }
     catch (error) { ui.status.textContent = error.message; }
+    finally { event.target.value = ""; }
   });
   ui.sample.addEventListener("click", sampleSkin);
+  ui.grid.addEventListener("click", () => {
+    gridVisible = !gridVisible;
+    ui.grid.textContent = `Grid: ${gridVisible ? "On" : "Off"}`;
+    ui.grid.setAttribute("aria-pressed", `${gridVisible}`);
+    drawUV();
+    if (lastBuild) renderPreview(lastBuild);
+  });
+  ui.savePng.addEventListener("click", saveEditedPng);
+  ui.inspectorToggle.addEventListener("click", () => {
+    const collapsed = ui.inspector.classList.toggle("is-collapsed");
+    document.querySelector(".tool").classList.toggle("inspector-collapsed", collapsed);
+    ui.inspectorToggle.setAttribute("aria-expanded", `${!collapsed}`);
+  });
   ui.scale.addEventListener("input", () => {
     ui.scaleValue.value = `${Number(ui.scale.value).toFixed(2)}m`;
     paintRange(ui.scale);
@@ -846,11 +1344,126 @@
   ui.baseplate.addEventListener("change", updateBuild);
   document.querySelectorAll('input[name="arm-mode"], input[name="overlay-mode"], input[name="alpha-mode"]')
     .forEach((el) => el.addEventListener("change", updateBuild));
+  document.querySelectorAll('input[name="edit-layer"]').forEach((el) => el.addEventListener("change", () => {
+    editLayer = checkedValue("edit-layer");
+    setActiveTool(activeTool);
+  }));
+  ui.showOuter.addEventListener("change", () => {
+    outerVisible = ui.showOuter.checked;
+    if (lastBuild) renderPreview(lastBuild);
+  });
+  ui.brushIntensity.addEventListener("input", () => {
+    ui.brushValue.value = `${ui.brushIntensity.value}%`;
+  });
+  ui.toolButtons.forEach((button) => button.addEventListener("click", () => setActiveTool(button.dataset.tool)));
+  $("copy-base").addEventListener("click", () => transferLayer("base", "outer"));
+  $("merge-outer").addEventListener("click", () => transferLayer("outer", "base", true));
+  $("clear-outer").addEventListener("click", () => transferLayer("clear"));
+  ui.undo.addEventListener("click", () => undoEdit());
+  ui.redo.addEventListener("click", () => undoEdit(true));
   ui.title.addEventListener("input", updateBuild);
   document.querySelectorAll("[data-limb]").forEach((el) => el.addEventListener("change", () => lastBuild && renderPreview(lastBuild)));
   ui.export.addEventListener("click", exportLevel);
+  ui.uv.addEventListener("pointerdown", (event) => {
+    if (activeTool === "orbit" || !skinPixels) return;
+    const point = uvPoint(event);
+    if (!point) return;
+    event.preventDefault();
+    uvPaintingPointer = event.pointerId;
+    ui.uv.setPointerCapture(event.pointerId);
+    beginEdit();
+    applyUVStrokePoint(point, event);
+  });
+  ui.uv.addEventListener("pointermove", (event) => {
+    const point = uvPoint(event);
+    if (point) ui.uvPosition.textContent = `${point.x}, ${point.y}`;
+    if (uvPaintingPointer !== event.pointerId || !(event.buttons & 1)) return;
+    if (point) applyUVStrokePoint(point, event);
+  });
+  const endUVStroke = (event) => {
+    if (uvPaintingPointer !== event.pointerId) return;
+    uvPaintingPointer = null;
+    finishEdit();
+  };
+  ui.uv.addEventListener("pointerup", endUVStroke);
+  ui.uv.addEventListener("pointercancel", endUVStroke);
+
+  ui.colorSwatch.addEventListener("click", () => {
+    if (ui.picker.hidden) ui.picker.hidden = false;
+    else closeColorPicker();
+  });
+  ui.pickerClose.addEventListener("click", closeColorPicker);
+  ui.hue.addEventListener("input", () => {
+    hsv.h = Number(ui.hue.value);
+    updateHueColor();
+  });
+  ui.alpha.addEventListener("input", () => {
+    activeColor.a = Number(ui.alpha.value);
+    updateColorUI();
+  });
+  ui.hex.addEventListener("change", () => {
+    const match = /^#?([0-9a-f]{6})$/i.exec(ui.hex.value.trim());
+    if (!match) {
+      ui.status.textContent = "Color must be a six-digit hex value";
+      ui.hex.value = colorHex();
+      return;
+    }
+    const value = match[1];
+    setBrushColor({
+      r: parseInt(value.slice(0, 2), 16),
+      g: parseInt(value.slice(2, 4), 16),
+      b: parseInt(value.slice(4, 6), 16),
+      a: activeColor.a
+    });
+  });
+  ui.saturationValue.addEventListener("pointerdown", (event) => {
+    ui.saturationValue.setPointerCapture(event.pointerId);
+    updateSaturationValue(event);
+  });
+  ui.saturationValue.addEventListener("pointermove", updateSVFromPointer);
+  ui.recent.addEventListener("click", (event) => {
+    const color = event.target.closest("button")?.dataset.color;
+    if (color) {
+      const [r, g, b, a] = color.split(",").map(Number);
+      setBrushColor({ r, g, b, a });
+    }
+  });
+  ui.pickerHeader.addEventListener("pointerdown", (event) => {
+    if (event.target === ui.pickerClose || event.button !== 0) return;
+    const bounds = ui.picker.getBoundingClientRect();
+    pickerDrag = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    ui.pickerHeader.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  ui.pickerHeader.addEventListener("pointermove", (event) => {
+    if (!pickerDrag || !(event.buttons & 1)) return;
+    ui.picker.style.left = `${Math.max(0, event.clientX - pickerDrag.x)}px`;
+    ui.picker.style.top = `${Math.max(38, event.clientY - pickerDrag.y)}px`;
+    ui.picker.style.right = "auto";
+  });
+  const endPickerDrag = () => { pickerDrag = null; };
+  ui.pickerHeader.addEventListener("pointerup", endPickerDrag);
+  ui.pickerHeader.addEventListener("pointercancel", endPickerDrag);
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !ui.picker.hidden) {
+      closeColorPicker();
+      return;
+    }
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (event.target.matches("input, textarea, [contenteditable=true]")) return;
+    if (event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      undoEdit(event.shiftKey);
+    } else if (event.key.toLowerCase() === "y") {
+      event.preventDefault();
+      undoEdit(true);
+    }
+  });
   paintRange(ui.scale);
   paintRange(ui.tolerance);
+  setBrushColor(activeColor);
+  syncHistoryButtons();
+  ui.grid.setAttribute("aria-pressed", "true");
   syncArmVisibilityControls();
   window.addEventListener("error", (event) => console.error("[app]", event.message));
 })();
