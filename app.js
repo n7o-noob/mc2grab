@@ -601,19 +601,18 @@
     ui.export.disabled = false;
   }
 
-  async function loadImage(file, label) {
-    if (!file || file.type !== "image/png") throw new Error("pick a PNG file, pls");
-    const bitmap = await createImageBitmap(file);
-    if (bitmap.width !== 64 || bitmap.height !== 64) {
-      bitmap.close();
-      throw new Error(`expected a 64 × 64 skin, got ${bitmap.width} × ${bitmap.height}`);
+  function processSkinImage(image, label) {
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (width !== height || width % 64 !== 0) {
+      throw new Error(`expected a square skin with dimensions divisible by 64, got ${width} × ${height}`);
     }
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 64;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("couldn't read the skin image");
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
+    ctx.drawImage(image, 0, 0, 64, 64);
     skinPixels = ctx.getImageData(0, 0, 64, 64).data;
     detectedSlim = skinPixels[(44 * 64 + 50) * 4 + 3] === 0;
     $("preview-empty").hidden = true;
@@ -623,22 +622,22 @@
     updateBuild();
   }
 
+  async function loadImage(file, label) {
+    if (!file || file.type !== "image/png") throw new Error("pick a PNG file, pls");
+    const bitmap = await createImageBitmap(file);
+    try { processSkinImage(bitmap, label); }
+    finally { bitmap.close(); }
+  }
+
   function sampleSkin() {
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const ctx = c.getContext("2d");
-    ctx.clearRect(0, 0, 64, 64);
-    const paint = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-    paint(8, 0, 8, 8, "#d4ae83"); paint(8, 8, 8, 8, "#d4ae83");
-    paint(0, 8, 8, 8, "#855f43"); paint(16, 8, 8, 8, "#855f43"); paint(24, 8, 8, 8, "#563f31");
-    paint(20, 16, 8, 4, "#324a39"); paint(20, 20, 8, 12, "#42654c"); paint(32, 20, 8, 12, "#324a39");
-    paint(4, 20, 4, 12, "#6d4435"); paint(44, 20, 4, 12, "#c18f62");
-    paint(48, 36, 4, 12, "#c18f62");
-    paint(36, 52, 4, 12, "#c18f62"); paint(20, 52, 4, 12, "#6d4435");
-    paint(4, 36, 4, 12, "#283541"); paint(20, 36, 8, 12, "#374a3e"); paint(44, 36, 4, 12, "#b47f59");
-    const png = c.toDataURL("image/png");
-    fetch(png).then((r) => r.blob()).then((blob) => loadImage(new File([blob], "sample-skin.png", { type: "image/png" }), "sample-skin.png"))
-      .catch((err) => { ui.status.textContent = `sample skin failed: ${err.message}`; });
+    const image = new Image();
+    image.onload = () => {
+      try { processSkinImage(image, "image.png"); }
+      catch (error) { ui.status.textContent = `sample skin failed: ${error.message}`; }
+    };
+    image.onerror = () => { ui.status.textContent = "sample skin failed: couldn't load ./image.png"; };
+    ui.status.textContent = "loading image.png...";
+    image.src = "./image.png";
   }
 
   async function exportLevel() {
