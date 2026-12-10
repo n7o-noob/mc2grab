@@ -3,15 +3,30 @@
   const ui = {
     file: $("skin-file"), sample: $("sample-button"), status: $("file-status"),
     canvas: $("preview"), scale: $("voxel-scale"), scaleValue: $("scale-value"),
+    uv: $("uv-canvas"), grid: $("grid-toggle"), savePng: $("save-png"),
     splitArms: $("split-arm-rig"), tolerance: $("color-tolerance"),
     toleranceValue: $("tolerance-value"), baseplate: $("include-baseplate"),
+    showOuter: $("show-outer"), inspector: $("inspector"), inspectorToggle: $("inspector-toggle"),
     armDetection: $("arm-detection"), transparent: $("transparent-count"),
     warning: $("trans-warning"), title: $("level-title"), export: $("export-button"),
-    exportStatus: $("export-status"), stats: $("preview-stats")
+    exportStatus: $("export-status"), stats: $("preview-stats"),
+    toolButtons: [...document.querySelectorAll("[data-tool]")],
+    brushIntensity: $("brush-intensity"), brushValue: $("brush-value"),
+    colorSwatch: $("color-swatch"), colorLabel: $("color-label"),
+    picker: $("color-picker"), pickerHeader: $("picker-header"),
+    pickerClose: $("picker-close"), saturationValue: $("saturation-value"),
+    svMarker: $("sv-marker"), hue: $("hue-input"), alpha: $("alpha-input"),
+    alphaValue: $("alpha-value"), hex: $("hex-input"), recent: $("recent-swatches"),
+    uvPosition: $("uv-position"), undo: $("undo-button"), redo: $("redo-button")
   };
   const faces = ["top", "bottom", "right", "front", "left", "back"];
   const zeroRotation = { x: 0, y: 0, z: 0, w: 1 };
   let skinPixels = null, meshingPixels = null, three = null, lastBuild = null, detectedSlim = false;
+  let activeTool = "orbit", editLayer = "base", gridVisible = true, outerVisible = true;
+  let activeColor = { r: 0, g: 255, b: 128, a: 255 }, hsv = { h: 150, s: 1, v: 1 };
+  let undoStack = [], redoStack = [], strokeStart = null, strokeChanged = false;
+  let paintingPointer = null, uvPaintingPointer = null, lastPaintPoint = null;
+  let uvSource = null, recentColors = [], pickerDrag = null;
 
   // Skin UVs are split differently for left limbs; minecraft apparently needed the extra hassle.
   function partSpecs(slim) {
@@ -132,6 +147,7 @@
     scene.add(root);
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
     const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+    const raycaster = new THREE.Raycaster();
     const resize = () => {
       const w = ui.canvas.clientWidth || 1, h = ui.canvas.clientHeight || 1;
       renderer.setSize(w, h, false);
@@ -146,7 +162,8 @@
       renderer.render(scene, camera);
     };
     animate();
-    three = { renderer, scene, camera, controls, root, boxGeo, edgeGeo };
+    three = { renderer, scene, camera, controls, root, boxGeo, edgeGeo, raycaster };
+    bind3DPainting(renderer.domElement);
   }
 
   function readColor(rgba) {
@@ -183,7 +200,8 @@
     return {
       position: center.map((v) => v * Number(ui.scale.value)),
       scale: sizes.map((v) => v * Number(ui.scale.value)),
-      color, transparent: color.a < 1, isOuter
+      color, transparent: color.a < 1, isOuter,
+      paintInfo: { partName: part.name, faceName, x: u, y: v, w: depth.w, h: depth.h, isOuter }
     };
   }
 
@@ -590,7 +608,7 @@
           childNodes, name: part.name, physicsObject: false, localPhysicsObject: false, mass: 0
         }
       });
-      previews.push({ name: part.name, cubes: partCubes });
+      previews.push({ name: part.name, cubes: partCubes, part });
     }
     const starts = [
       { levelNodeStart: { position: { x: 6, y: .5, z: 0 }, rotation: zeroRotation, radius: .5, name: "start0" } },
@@ -615,8 +633,45 @@
         maxCheckpointCount: 0, tags: [],
         defaultSpawnPointID: 0, unlisted: false, showReplays: true
       },
-      previews, counts, complexity
+      previews, parts, counts, complexity,
+      outerMode: checkedValue("overlay-mode") === "full" ? { offset: .5, thick: 1 } : { offset: .25, thick: .5 }
     };
+  }
+
+  function gridLinesForPart(part, layer, scale, outerMode) {
+    const positions = [];
+    for (const face of faces) {
+      const axis = axes[face], dims = part.dims;
+      const uSize = Math.abs(axis.u[0]) ? dims[0] : Math.abs(axis.u[1]) ? dims[1] : dims[2];
+      const vSize = Math.abs(axis.v[0]) ? dims[0] : Math.abs(axis.v[1]) ? dims[1] : dims[2];
+      const nHalf = (Math.abs(axis.normal[0]) ? dims[0] : Math.abs(axis.normal[1]) ? dims[1] : dims[2]) / 2;
+      const faceOffset = layer === "base" ? .008 : outerMode.offset + outerMode.thick / 2 + .008;
+      const centerOffset = part.pivot.map((value, i) => value + part.centerOffset[i]);
+      const point = (u, v) => {
+        const p = [0, 0, 0];
+        for (let i = 0; i < 3; i++)
+          p[i] = (centerOffset[i] + axis.u[i] * u + axis.v[i] * v +
+            axis.normal[i] * (nHalf + faceOffset)) * scale;
+        return p;
+      };
+      for (let edge = 0; edge <= uSize; edge++) {
+        const u = edge - uSize / 2;
+        positions.push(...point(u, vSize / 2), ...point(u, -vSize / 2));
+      }
+      for (let edge = 0; edge <= vSize; edge++) {
+        const v = vSize / 2 - edge;
+        positions.push(...point(-uSize / 2, v), ...point(uSize / 2, v));
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const material = new THREE.LineBasicMaterial({
+      color: 0x11161a, transparent: true, opacity: layer === "base" ? .72 : .85,
+      depthWrite: false
+    });
+    const lines = new THREE.LineSegments(geometry, material);
+    lines.userData.paintIgnore = true;
+    return lines;
   }
 
   function renderPreview(built) {
@@ -624,13 +679,18 @@
     while (three.root.children.length) {
       const child = three.root.children[0];
       three.root.remove(child);
-      child.traverse((obj) => { if (obj.material) obj.material.dispose(); });
+      child.traverse((obj) => {
+        if (obj.material) obj.material.dispose();
+        if (obj.geometry && obj.geometry !== three.boxGeo && obj.geometry !== three.edgeGeo) obj.geometry.dispose();
+      });
     }
     const vis = new Map([...document.querySelectorAll("[data-limb]")].map((el) => [el.dataset.limb, el.checked]));
     for (const part of built.previews) {
       const group = new THREE.Group();
       group.visible = vis.get(part.name) !== false;
+      group.userData.partName = part.name;
       for (const cube of part.cubes) {
+        if (cube.isOuter && (!outerVisible || !ui.showOuter.checked)) continue;
         const mat = new THREE.MeshBasicMaterial({
           color: 0xffffff,
           transparent: cube.transparent,
@@ -643,6 +703,9 @@
         const mesh = new THREE.Mesh(three.boxGeo, mat);
         mesh.position.set(...cube.position);
         mesh.scale.set(...cube.scale);
+        mesh.userData.partName = part.name;
+        mesh.userData.isOuter = cube.isOuter;
+        mesh.userData.paintInfo = cube.paintInfo || null;
         group.add(mesh);
         if (cube.isOuter) {
           const edges = new THREE.LineSegments(
@@ -653,6 +716,11 @@
           edges.scale.copy(mesh.scale).multiplyScalar(1.005);
           group.add(edges);
         }
+      }
+      if (gridVisible && part.part) {
+        group.add(gridLinesForPart(part.part, "base", Number(ui.scale.value), built.outerMode));
+        if (outerVisible && ui.showOuter.checked && checkedValue("overlay-mode") !== "off")
+          group.add(gridLinesForPart(part.part, "outer", Number(ui.scale.value), built.outerMode));
       }
       three.root.add(group);
     }
@@ -683,8 +751,10 @@
     ui.warning.textContent = lastBuild.counts.overflow
       ? `${lastBuild.counts.overflow} extra transparent patches converted to opaque to stay under GRAB's limit.`
       : "";
-    ui.stats.textContent = `${lastBuild.counts.static + 2} blocks · ${lastBuild.complexity} complexity · ${lastBuild.counts.transparent}/20 trans`;
+    ui.stats.textContent = `blocks: ${lastBuild.counts.static + 2} | complexity: ${lastBuild.complexity} | trans: ${lastBuild.counts.transparent}/20`;
     ui.export.disabled = false;
+    ui.savePng.disabled = false;
+    drawUV();
   }
 
   function processSkinImage(image, label) {

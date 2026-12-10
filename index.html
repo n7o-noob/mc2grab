@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1b1114">
+  <meta name="theme-color" content="#181b1e">
   <title>mc2grab</title>
   <link rel="stylesheet" href="./style.css">
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
@@ -16,86 +16,135 @@
     <header class="topbar">
       <div class="brand">
         <h1>mc2grab</h1>
-        <output id="preview-stats" class="stats" aria-live="polite">0 blocks · 0 complexity · 0/20 trans</output>
+        <output id="preview-stats" class="stats" aria-live="polite">blocks: 0 | complexity: 0 | trans: 0/20</output>
       </div>
-      <div class="top-actions">
-        <label class="button upload-button" for="skin-file">Upload PNG</label>
+      <nav class="top-actions" aria-label="File and viewport actions">
+        <label class="button" for="skin-file">Open PNG</label>
         <input id="skin-file" class="file-input" type="file" accept="image/png,.png">
-        <button id="sample-button" type="button">Sample</button>
-        <label class="level-name">
-          <span class="sr-only">Level name</span>
-          <input id="level-title" type="text" maxlength="80" value="Minecraft Skin" placeholder="Level Name">
-        </label>
+        <button id="sample-button" type="button">Template</button>
+        <button id="grid-toggle" type="button" aria-pressed="true">Grid: On</button>
+        <button id="save-png" type="button" disabled>Save PNG</button>
         <button id="export-button" class="export-button" type="button" disabled>Export .level</button>
-      </div>
+        <button id="inspector-toggle" class="inspector-toggle" type="button" aria-expanded="true" aria-controls="inspector">Inspector</button>
+      </nav>
     </header>
 
-    <section id="preview" class="viewport" aria-label="3D skin preview">
-      <div id="preview-empty">waiting for skin data...</div>
+    <section id="preview" class="viewport" aria-label="3D skin editor viewport">
+      <div id="preview-empty">Open a skin PNG or load the template to begin.</div>
+      <div class="viewport-hint">Left drag: paint · Right/middle drag: orbit · Wheel: zoom</div>
     </section>
 
-    <section class="dock" aria-label="Skin and preview controls">
-      <label class="scale-control" for="voxel-scale">
-        <span>Scale</span>
-        <input id="voxel-scale" type="range" min="0.10" max="1.00" step="0.01" value="0.25">
-        <output id="scale-value">0.25m</output>
-      </label>
-
-      <fieldset class="control-group">
-        <legend>Outer layer</legend>
-        <div class="segmented">
-          <label><input type="radio" name="overlay-mode" value="vanilla" checked><span>Mod Offset</span></label>
-          <label><input type="radio" name="overlay-mode" value="full"><span>Full Voxel</span></label>
-          <label><input type="radio" name="overlay-mode" value="off"><span>Off</span></label>
+    <aside id="inspector" class="inspector" aria-label="Editor inspector">
+      <details class="inspector-panel" open>
+        <summary>Skin Editor &amp; 2D UV</summary>
+        <div class="panel-content">
+          <div class="tool-grid" role="toolbar" aria-label="Skin editor tools">
+            <button type="button" data-tool="orbit" aria-pressed="true">Orbit Camera</button>
+            <button type="button" data-tool="pencil" aria-pressed="false">Pencil / Brush</button>
+            <button type="button" data-tool="noise" aria-pressed="false">Auto-Shading</button>
+            <button type="button" data-tool="lighten" aria-pressed="false">Lighten / Darken</button>
+            <button type="button" data-tool="eraser" aria-pressed="false">Eraser</button>
+            <button type="button" data-tool="bucket" aria-pressed="false">Bucket Fill</button>
+            <button type="button" data-tool="eyedropper" aria-pressed="false">Eyedropper</button>
+          </div>
+          <label class="range-control"><span>Brush intensity</span><input id="brush-intensity" type="range" min="0" max="100" value="18"><output id="brush-value">18%</output></label>
+          <div class="editor-options">
+            <label class="check-control"><input id="mirror-toggle" type="checkbox"><span>Mirror / Symmetry</span></label>
+            <fieldset class="layer-picker">
+              <legend>Edit Layer</legend>
+              <label><input type="radio" name="edit-layer" value="base" checked><span>Base Layer</span></label>
+              <label><input type="radio" name="edit-layer" value="outer"><span>Outer Layer</span></label>
+            </fieldset>
+            <label class="check-control"><input id="show-outer" type="checkbox" checked><span>Show Outer Layer</span></label>
+          </div>
+          <div class="layer-actions">
+            <button id="copy-base" type="button">Copy Base → Outer</button>
+            <button id="merge-outer" type="button">Merge Outer → Base</button>
+            <button id="clear-outer" type="button">Clear Outer Layer</button>
+          </div>
+          <div class="color-row">
+            <span>Brush Color</span>
+            <button id="color-swatch" class="color-swatch" type="button" aria-label="Open color picker"></button>
+            <output id="color-label">#00FF80</output>
+          </div>
+          <div class="history-actions">
+            <button id="undo-button" type="button" disabled>Undo</button>
+            <button id="redo-button" type="button" disabled>Redo</button>
+          </div>
+          <div class="uv-heading"><span>64×64 Skin UV</span><span id="uv-position">—</span></div>
+          <canvas id="uv-canvas" width="512" height="512" aria-label="Editable 64 by 64 skin texture"></canvas>
+          <p class="help-text">Click or drag on the texture or 3D model to paint. UV edits apply to the selected layer.</p>
         </div>
-      </fieldset>
+      </details>
 
-      <fieldset class="control-group">
-        <legend>Arms <span id="arm-detection" class="subtle">auto</span></legend>
-        <div class="segmented">
-          <label><input type="radio" name="arm-mode" value="auto" checked><span>Auto</span></label>
-          <label><input type="radio" name="arm-mode" value="classic"><span>4px</span></label>
-          <label><input type="radio" name="arm-mode" value="slim"><span>3px</span></label>
+      <details class="inspector-panel" open>
+        <summary>Mesh &amp; Layer Settings</summary>
+        <div class="panel-content settings">
+          <label class="field-control">Level Title<input id="level-title" type="text" maxlength="80" value="Minecraft Skin"></label>
+          <label class="range-control"><span>Voxel Scale</span><input id="voxel-scale" type="range" min="0.10" max="1.00" step="0.01" value="0.25"><output id="scale-value">0.25m</output></label>
+          <fieldset class="setting-group">
+            <legend>Outer Layer Depth</legend>
+            <div class="segmented">
+              <label><input type="radio" name="overlay-mode" value="vanilla" checked><span>Mod Offset</span></label>
+              <label><input type="radio" name="overlay-mode" value="full"><span>Full Voxel</span></label>
+              <label><input type="radio" name="overlay-mode" value="off"><span>Off</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="setting-group">
+            <legend>Arm Model <span id="arm-detection" class="subtle">auto</span></legend>
+            <div class="segmented">
+              <label><input type="radio" name="arm-mode" value="auto" checked><span>Auto</span></label>
+              <label><input type="radio" name="arm-mode" value="classic"><span>4px</span></label>
+              <label><input type="radio" name="arm-mode" value="slim"><span>3px</span></label>
+            </div>
+          </fieldset>
+          <label class="range-control"><span>Color Merge Tolerance</span><input id="color-tolerance" type="range" min="0" max="15" step="1" value="3"><output id="tolerance-value">3</output></label>
+          <fieldset class="setting-group">
+            <legend>Transparent Mode</legend>
+            <div class="segmented">
+              <label><input type="radio" name="alpha-mode" value="keep" checked><span>Keep (20 max)</span></label>
+              <label><input type="radio" name="alpha-mode" value="opaque"><span>Convert to Opaque</span></label>
+            </div>
+          </fieldset>
         </div>
-      </fieldset>
+      </details>
 
-      <label class="toggle-control"><input id="split-arm-rig" type="checkbox" checked><span>Split Arm Rig (Elbows)</span></label>
-
-      <label class="scale-control tolerance-control" for="color-tolerance">
-        <span>Color Tolerance</span>
-        <input id="color-tolerance" type="range" min="0" max="15" step="1" value="3">
-        <output id="tolerance-value">3</output>
-      </label>
-
-      <label class="toggle-control"><input id="include-baseplate" type="checkbox" checked><span>Include Baseplate</span></label>
-
-      <fieldset class="control-group">
-        <legend>Transparent</legend>
-        <div class="segmented">
-          <label><input type="radio" name="alpha-mode" value="keep" checked><span>Keep (20 max)</span></label>
-          <label><input type="radio" name="alpha-mode" value="opaque"><span>Opaque</span></label>
+      <details class="inspector-panel" open>
+        <summary>Rigging &amp; Baseplate</summary>
+        <div class="panel-content settings">
+          <label class="check-control"><input id="split-arm-rig" type="checkbox" checked><span>Split Arm Rig (Elbows)</span></label>
+          <label class="check-control"><input id="include-baseplate" type="checkbox" checked><span>Include Baseplate</span></label>
+          <div class="mini-figure">
+            <div class="figure-title">Preview Visibility</div>
+            <div class="figure-grid">
+              <span></span><label><input type="checkbox" data-limb="Head" checked><span>Head</span></label><span></span>
+              <label class="arm-single"><input type="checkbox" data-limb="RightArm" checked><span>R-Arm</span></label>
+              <label><input type="checkbox" data-limb="Torso" checked><span>Torso</span></label>
+              <label class="arm-single"><input type="checkbox" data-limb="LeftArm" checked><span>L-Arm</span></label>
+              <label class="arm-split" hidden><input type="checkbox" data-limb="RightUpperArm" checked><span>R-Upper</span></label>
+              <label class="arm-split" hidden><input type="checkbox" data-limb="RightLowerArm" checked><span>R-Forearm</span></label>
+              <label class="arm-split" hidden><input type="checkbox" data-limb="LeftUpperArm" checked><span>L-Upper</span></label>
+              <label class="arm-split" hidden><input type="checkbox" data-limb="LeftLowerArm" checked><span>L-Forearm</span></label>
+              <span></span><label><input type="checkbox" data-limb="RightLeg" checked><span>R-Leg</span></label><label><input type="checkbox" data-limb="LeftLeg" checked><span>L-Leg</span></label>
+            </div>
+          </div>
+          <p id="transparent-count" class="status-text" aria-live="polite">Transparent Blocks Used: 0 / 20</p>
+          <p id="trans-warning" class="status-text warning" role="status"></p>
+          <p id="file-status" class="status-text" role="status" aria-live="polite"></p>
+          <p id="export-status" class="status-text" role="status" aria-live="polite"></p>
         </div>
-      </fieldset>
+      </details>
+    </aside>
 
-      <fieldset class="control-group limb-controls">
-        <legend>Limbs</legend>
-        <div class="limb-list">
-          <label><input type="checkbox" data-limb="Head" checked><span>Head</span></label>
-          <label><input type="checkbox" data-limb="Torso" checked><span>Torso</span></label>
-          <label class="arm-single"><input type="checkbox" data-limb="RightArm" checked><span>R-Arm</span></label>
-          <label class="arm-single"><input type="checkbox" data-limb="LeftArm" checked><span>L-Arm</span></label>
-          <label class="arm-split" hidden><input type="checkbox" data-limb="RightUpperArm" checked><span>R-Upper</span></label>
-          <label class="arm-split" hidden><input type="checkbox" data-limb="RightLowerArm" checked><span>R-Forearm</span></label>
-          <label class="arm-split" hidden><input type="checkbox" data-limb="LeftUpperArm" checked><span>L-Upper</span></label>
-          <label class="arm-split" hidden><input type="checkbox" data-limb="LeftLowerArm" checked><span>L-Forearm</span></label>
-          <label><input type="checkbox" data-limb="RightLeg" checked><span>R-Leg</span></label>
-          <label><input type="checkbox" data-limb="LeftLeg" checked><span>L-Leg</span></label>
-        </div>
-      </fieldset>
-      <p id="transparent-count" class="sr-only" aria-live="polite">Transparent Blocks Used: 0 / 20</p>
-      <p id="trans-warning" class="dock-message warning" role="status"></p>
-      <p id="file-status" class="dock-message" role="status" aria-live="polite"></p>
-      <p id="export-status" class="dock-message" role="status" aria-live="polite"></p>
+    <section id="color-picker" class="color-picker" aria-label="Color picker" hidden>
+      <header id="picker-header"><strong>Color Picker</strong><button id="picker-close" type="button" aria-label="Close color picker">×</button></header>
+      <div class="picker-content">
+        <div id="saturation-value" class="saturation-value" role="slider" aria-label="Saturation and brightness" tabindex="0"><span id="sv-marker"></span></div>
+        <label class="range-control"><span>Hue</span><input id="hue-input" type="range" min="0" max="360" value="150"></label>
+        <label class="range-control"><span>Opacity</span><input id="alpha-input" type="range" min="0" max="255" value="255"><output id="alpha-value">255</output></label>
+        <label class="field-control">Hex<input id="hex-input" type="text" value="#00FF80" maxlength="7" spellcheck="false"></label>
+        <div class="recent-colors"><span>Recent Colors</span><div id="recent-swatches"></div></div>
+      </div>
     </section>
   </main>
 </body>
