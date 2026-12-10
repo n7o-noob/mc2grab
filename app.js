@@ -148,19 +148,21 @@
     return cells;
   }
 
-  function greedyRects(grid, accept, opaqueMode = false) {
+  function greedyRects(grid, accept, opaqueMode = false, skip = null) {
     const h = grid.length, w = grid[0]?.length || 0, used = Array.from({ length: h }, () => Array(w).fill(false));
     const out = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const px = grid[y][x];
-      if (used[y][x] || !accept(px)) continue;
+      if (used[y][x] || skip?.[y]?.[x] || !accept(px)) continue;
       const key = px.join(",");
       let rw = 1, rh = 1;
-      while (x + rw < w && !used[y][x + rw] && accept(grid[y][x + rw]) && grid[y][x + rw].join(",") === key) rw++;
+      while (x + rw < w && !used[y][x + rw] && !skip?.[y]?.[x + rw] &&
+        accept(grid[y][x + rw]) && grid[y][x + rw].join(",") === key) rw++;
       let extend = true;
       while (y + rh < h && extend) {
         for (let xx = x; xx < x + rw; xx++) {
-          if (used[y + rh][xx] || !accept(grid[y + rh][xx]) || grid[y + rh][xx].join(",") !== key) { extend = false; break; }
+          if (used[y + rh][xx] || skip?.[y + rh]?.[xx] ||
+              !accept(grid[y + rh][xx]) || grid[y + rh][xx].join(",") !== key) { extend = false; break; }
         }
         if (extend) rh++;
       }
@@ -168,6 +170,180 @@
       out.push({ x, y, w: rw, h: rh, color: readColor(opaqueMode ? [px[0], px[1], px[2], 255] : px) });
     }
     return out;
+  }
+
+  function colorKey(color) {
+    return [color.r, color.g, color.b, color.a].join(",");
+  }
+
+  function voxelEntries(part, faceName, grid) {
+    const spec = axes[faceName], entries = [];
+    const uSize = grid[0].length, vSize = grid.length;
+    for (let row = 0; row < vSize; row++) for (let col = 0; col < uSize; col++) {
+      const position = [0, 0, 0];
+      for (let axis = 0; axis < 3; axis++) {
+        const u = col + .5 - uSize / 2;
+        const v = vSize / 2 - row - .5;
+        position[axis] = Math.floor(spec.u[axis] * u + spec.v[axis] * v + part.dims[axis] / 2);
+      }
+      entries.push({ row, col, position, pixel: grid[row][col] });
+    }
+    return entries;
+  }
+
+  function greedyVoxelRects(dimensions, voxels) {
+    const used = new Set(), blocks = [];
+    const keyAt = (x, y, z) => {
+      const voxel = voxels.get(`${x},${y},${z}`);
+      return voxel ? `${colorKey(voxel.color || voxel)}:${voxel.throughAxis ?? -1}` : null;
+    };
+    for (let z = 0; z < dimensions[2]; z++) for (let y = 0; y < dimensions[1]; y++) for (let x = 0; x < dimensions[0]; x++) {
+      const startKey = keyAt(x, y, z), startId = `${x},${y},${z}`;
+      if (!startKey || used.has(startId)) continue;
+      let width = 1, height = 1, depth = 1;
+      while (x + width < dimensions[0] && !used.has(`${x + width},${y},${z}`) && keyAt(x + width, y, z) === startKey) width++;
+      let extend = true;
+      while (y + height < dimensions[1] && extend) {
+        for (let xx = x; xx < x + width; xx++) {
+          if (used.has(`${xx},${y + height},${z}`) || keyAt(xx, y + height, z) !== startKey) { extend = false; break; }
+        }
+        if (extend) height++;
+      }
+      extend = true;
+      while (z + depth < dimensions[2] && extend) {
+        for (let yy = y; yy < y + height && extend; yy++) for (let xx = x; xx < x + width; xx++) {
+          if (used.has(`${xx},${yy},${z + depth}`) || keyAt(xx, yy, z + depth) !== startKey) { extend = false; break; }
+        }
+        if (extend) depth++;
+      }
+      for (let zz = z; zz < z + depth; zz++) for (let yy = y; yy < y + height; yy++) for (let xx = x; xx < x + width; xx++)
+        used.add(`${xx},${yy},${zz}`);
+      const voxel = voxels.get(startId);
+      blocks.push({
+        x, y, z, w: width, h: height, d: depth,
+        color: voxel.color || voxel, throughAxis: voxel.throughAxis
+      });
+    }
+    return blocks;
+  }
+
+  function throughLimbMesh(part, faceGrids) {
+    const dimensions = part.dims;
+    const occupied = new Map(), faceMasks = Object.fromEntries(faces.map((face) => [
+      face, faceGrids[face].map((row) => row.map(() => false))
+    ]));
+    const pairs = [
+      { axis: 0, first: "right", second: "left" },
+      { axis: 1, first: "top", second: "bottom" },
+      { axis: 2, first: "front", second: "back" }
+    ].sort((a, b) => dimensions[b.axis] - dimensions[a.axis]);
+
+    for (const pair of pairs) {
+      const firstEntries = voxelEntries(part, pair.first, faceGrids[pair.first]);
+      const secondEntries = voxelEntries(part, pair.second, faceGrids[pair.second]);
+      const transverseKey = (position) => position.filter((_, axis) => axis !== pair.axis).join(",");
+      const secondAt = new Map(secondEntries.map((entry) => [transverseKey(entry.position), entry]));
+      for (const first of firstEntries) {
+        const second = secondAt.get(transverseKey(first.position));
+        if (!second || first.pixel[3] !== 255 || second.pixel[3] !== 255 ||
+            first.pixel[0] !== second.pixel[0] || first.pixel[1] !== second.pixel[1] || first.pixel[2] !== second.pixel[2]) continue;
+
+        const path = [];
+        for (let step = 0; step < dimensions[pair.axis]; step++) {
+          const position = [...first.position];
+          position[pair.axis] = step;
+          path.push(position);
+        }
+        if (path.some((position) => occupied.has(position.join(",")))) continue;
+        const color = readColor([first.pixel[0], first.pixel[1], first.pixel[2], 255]);
+        for (const position of path) occupied.set(position.join(","), { color, throughAxis: pair.axis });
+        faceMasks[pair.first][first.row][first.col] = true;
+        faceMasks[pair.second][second.row][second.col] = true;
+      }
+    }
+
+    if (!occupied.size) return null;
+    const core = new Map();
+    for (let z = 0; z < dimensions[2]; z++) for (let y = 0; y < dimensions[1]; y++) for (let x = 0; x < dimensions[0]; x++) {
+      const id = `${x},${y},${z}`;
+      if (!occupied.has(id)) core.set(id, { r: .12, g: .12, b: .12, a: 1 });
+    }
+    return {
+      blocks: greedyVoxelRects(dimensions, occupied),
+      coreBlocks: greedyVoxelRects(dimensions, core),
+      faceMasks
+    };
+  }
+
+  function addGridBlock(addCube, part, block, scale, core = false, throughAxis = null) {
+    const center = [block.x + block.w / 2, block.y + block.h / 2, block.z + block.d / 2];
+    const sizes = [block.w, block.h, block.d];
+    const position = center.map((value, axis) => (value - part.dims[axis] / 2) * scale);
+    const dimensions = sizes.map((value, axis) => value * scale);
+    if (core) {
+      for (let axis = 0; axis < 3; axis++) {
+        const min = Math.max(block[["x", "y", "z"][axis]] - part.dims[axis] / 2, -part.dims[axis] / 2 + .02);
+        const max = Math.min(block[["x", "y", "z"][axis]] + sizes[axis] - part.dims[axis] / 2, part.dims[axis] / 2 - .02);
+        position[axis] = (min + max) / 2 * scale;
+        dimensions[axis] = (max - min) * scale;
+      }
+    } else if (throughAxis !== null) {
+      for (let axis = 0; axis < 3; axis++) {
+        let min = block[["x", "y", "z"][axis]] - part.dims[axis] / 2;
+        let max = min + sizes[axis];
+        // Side UV tiles own the outer strips; don't let a through-block sit on their pixels.
+        if (axis !== throughAxis) {
+          if (block[["x", "y", "z"][axis]] === 0) min += .04;
+          if (block[["x", "y", "z"][axis]] + sizes[axis] === part.dims[axis]) max -= .04;
+        }
+        position[axis] = (min + max) / 2 * scale;
+        dimensions[axis] = (max - min) * scale;
+      }
+    }
+    addCube({
+      position, scale: dimensions, color: block.color,
+      transparent: false, isOuter: false
+    });
+  }
+
+  function mergeCornerCubes(cubes) {
+    const groups = new Map();
+    for (const cube of cubes) {
+      const axis = cube.mergeAxis;
+      const key = JSON.stringify([
+        axis,
+        cube.position.map((value, i) => i === axis ? null : Number(value.toFixed(8))),
+        cube.scale.map((value) => Number(value.toFixed(8))),
+        colorKey(cube.color), cube.transparent
+      ]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(cube);
+    }
+
+    const merged = [];
+    for (const list of groups.values()) {
+      const axis = list[0].mergeAxis;
+      list.sort((a, b) => a.position[axis] - b.position[axis]);
+      let run = [];
+      const emit = () => {
+        if (!run.length) return;
+        const first = run[0], last = run[run.length - 1];
+        const cube = { ...first, position: [...first.position], scale: [...first.scale] };
+        cube.position[axis] = (first.position[axis] + last.position[axis]) / 2;
+        cube.scale[axis] *= run.length;
+        delete cube.mergeAxis;
+        merged.push(cube);
+        run = [];
+      };
+      for (const cube of list) {
+        const previous = run[run.length - 1];
+        if (previous && Math.abs(cube.position[axis] - previous.position[axis]) >
+            cube.scale[axis] + 1e-8) emit();
+        run.push(cube);
+      }
+      emit();
+    }
+    return merged;
   }
 
   function createStatic(cube) {
@@ -198,21 +374,52 @@
         childNodes.push(createStatic(localCube));
         partCubes.push({ ...localCube, position: localCube.position.map((v, i) => v + part.pivot[i] * scale) });
       };
-      addCube({
-        position: [0, 0, 0],
-        scale: part.dims.map((dimension) => (dimension - .04) * scale),
-        color: { r: .12, g: .12, b: .12, a: 1 },
-        transparent: false
-      });
       const baseTileThickness = .04;
-      for (const face of faces) {
-        const cells = faceCells(part, face, part.base[face]);
-        for (let row = 0; row < cells.length; row++) for (let col = 0; col < cells[row].length; col++) {
-          const pixel = cells[row][col];
-          if (pixel[3] === 0) continue;
-          const rect = { x: col, y: row, w: 1, h: 1 };
-          const color = readColor([pixel[0], pixel[1], pixel[2], 255]);
-          addCube(makeCube(localPart, face, col, row, color, rect, baseTileThickness, -baseTileThickness / 2));
+      const baseGrids = Object.fromEntries(faces.map((face) => [face, faceCells(part, face, part.base[face])]));
+      const firstBasePixel = baseGrids[faces[0]][0][0];
+      const solidColor = firstBasePixel[3] === 255 &&
+        faces.every((face) => baseGrids[face].every((row) => row.every((pixel) =>
+          pixel[3] === 255 && pixel[0] === firstBasePixel[0] &&
+          pixel[1] === firstBasePixel[1] && pixel[2] === firstBasePixel[2]
+        )));
+      if (solidColor) {
+        addGridBlock(addCube, part, {
+          x: 0, y: 0, z: 0, w: part.dims[0], h: part.dims[1], d: part.dims[2],
+          color: readColor(firstBasePixel)
+        }, scale);
+      } else {
+        const baseRects = Object.fromEntries(faces.map((face) => [
+          face, greedyRects(baseGrids[face], (pixel) => pixel[3] > 0, true)
+        ]));
+        const through = throughLimbMesh(part, baseGrids);
+        let selectedRects = baseRects, useThrough = false;
+        if (through) {
+          const trimmedRects = Object.fromEntries(faces.map((face) => [
+            face, greedyRects(baseGrids[face], (pixel) => pixel[3] > 0, true, through.faceMasks[face])
+          ]));
+          const originalCount = 1 + faces.reduce((sum, face) => sum + baseRects[face].length, 0);
+          const throughCount = through.blocks.length + through.coreBlocks.length +
+            faces.reduce((sum, face) => sum + trimmedRects[face].length, 0);
+          if (throughCount < originalCount) {
+            useThrough = true;
+            selectedRects = trimmedRects;
+          }
+        }
+
+        if (useThrough) {
+          for (const block of through.coreBlocks) addGridBlock(addCube, part, block, scale, true);
+          for (const block of through.blocks) addGridBlock(addCube, part, block, scale, false, block.throughAxis);
+        } else {
+          addCube({
+            position: [0, 0, 0],
+            scale: part.dims.map((dimension) => (dimension - .04) * scale),
+            color: { r: .12, g: .12, b: .12, a: 1 },
+            transparent: false
+          });
+        }
+
+        for (const face of faces) for (const rect of selectedRects[face]) {
+          addCube(makeCube(localPart, face, rect.x, rect.y, rect.color, rect, baseTileThickness, -baseTileThickness / 2));
         }
       }
       const selectedOuterMode = checkedValue("overlay-mode");
@@ -246,6 +453,7 @@
         // Neighboring overlay pixels get a little edge filler; minecraft's UV seams love to show up at the worst time.
         const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        const cornerCubes = [];
         for (let i = 0; i < faces.length; i++) for (let j = i + 1; j < faces.length; j++) {
           const faceA = faces[i], faceB = faces[j], a = axes[faceA], b = axes[faceB];
           if (dot(a.normal, b.normal) !== 0) continue;
@@ -284,17 +492,27 @@
               if (b.normal[axis]) dimensions[axis] = outerMode.thick;
             }
             const alpha = transparentMode ? (entry.px[3] + other[3]) / 510 : 1;
-            const canKeepAlpha = alpha < 1 && remainingTransparent > 0;
             const color = {
               r: (entry.px[0] + other[0]) / 510,
               g: (entry.px[1] + other[1]) / 510,
               b: (entry.px[2] + other[2]) / 510,
-              a: canKeepAlpha ? alpha : 1
+              a: alpha
             };
-            addCube({ position, scale: dimensions.map((v) => v * scale), color, transparent: canKeepAlpha, isOuter: true });
-            if (canKeepAlpha) { counts.transparent++; remainingTransparent--; }
-            else if (alpha < 1) counts.overflow++;
+            cornerCubes.push({
+              position, scale: dimensions.map((v) => v * scale), color,
+              transparent: alpha < 1, isOuter: true,
+              mergeAxis: edgeAxis.findIndex((value) => value !== 0)
+            });
           }
+        }
+        for (const cube of mergeCornerCubes(cornerCubes)) {
+          if (cube.color.a < 1 && remainingTransparent > 0) {
+            addCube(cube);
+            counts.transparent++; remainingTransparent--;
+          } else if (cube.color.a < 1) {
+            addCube({ ...cube, color: { ...cube.color, a: 1 }, transparent: false });
+            counts.overflow++;
+          } else addCube(cube);
         }
       }
 
