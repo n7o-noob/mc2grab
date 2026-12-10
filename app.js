@@ -3,13 +3,15 @@
   const ui = {
     file: $("skin-file"), sample: $("sample-button"), status: $("file-status"),
     canvas: $("preview"), scale: $("voxel-scale"), scaleValue: $("scale-value"),
+    splitArms: $("split-arm-rig"), tolerance: $("color-tolerance"),
+    toleranceValue: $("tolerance-value"), baseplate: $("include-baseplate"),
     armDetection: $("arm-detection"), transparent: $("transparent-count"),
     warning: $("trans-warning"), title: $("level-title"), export: $("export-button"),
     exportStatus: $("export-status"), stats: $("preview-stats")
   };
   const faces = ["top", "bottom", "right", "front", "left", "back"];
   const zeroRotation = { x: 0, y: 0, z: 0, w: 1 };
-  let skinPixels = null, three = null, lastBuild = null, detectedSlim = false;
+  let skinPixels = null, meshingPixels = null, three = null, lastBuild = null, detectedSlim = false;
 
   // Skin UVs are split differently for left limbs; minecraft apparently needed the extra hassle.
   function partSpecs(slim) {
@@ -40,21 +42,84 @@
     ];
   }
 
+  function splitArmPart(part) {
+    const sideFaces = ["right", "front", "left", "back"];
+    const segment = (index) => {
+      const base = {}, outer = {};
+      for (const face of sideFaces) {
+        base[face] = [part.base[face][0], part.base[face][1] + index * 6, part.base[face][2], 6];
+        outer[face] = [part.outer[face][0], part.outer[face][1] + index * 6, part.outer[face][2], 6];
+      }
+      const baseSeam = [part.base.front[0], part.base.front[1] + index * 6 + (index ? 0 : 5), part.base.front[2], 1];
+      const outerSeam = [part.outer.front[0], part.outer.front[1] + index * 6 + (index ? 0 : 5), part.outer.front[2], 1];
+      base.top = index ? baseSeam : part.base.top;
+      base.bottom = index ? part.base.bottom : baseSeam;
+      outer.top = index ? outerSeam : part.outer.top;
+      outer.bottom = index ? part.outer.bottom : outerSeam;
+      const upper = index === 0;
+      return {
+        ...part,
+        name: `${part.name === "RightArm" ? "Right" : "Left"}${upper ? "UpperArm" : "LowerArm"}`,
+        dims: [part.dims[0], 6, part.dims[2]],
+        pivot: [part.pivot[0], upper ? 24 : 18, part.pivot[2]],
+        centerOffset: [0, -3, 0],
+        base, outer
+      };
+    };
+    return [segment(0), segment(1)];
+  }
+
+  function selectedPartSpecs(slim) {
+    const parts = partSpecs(slim);
+    if (!ui.splitArms.checked) return parts;
+    return parts.flatMap((part) => part.name.endsWith("Arm") ? splitArmPart(part) : [part]);
+  }
+
   function readPixel(x, y) {
     const i = (y * 64 + x) * 4;
-    return [skinPixels[i], skinPixels[i + 1], skinPixels[i + 2], skinPixels[i + 3]];
+    const pixels = meshingPixels || skinPixels;
+    return [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+  }
+
+  function snapSkinColors(pixels, tolerance) {
+    if (!tolerance) return pixels;
+    const colors = new Map(), representatives = [];
+    for (let i = 0; i < pixels.length; i += 4) {
+      const key = `${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`;
+      if (colors.has(key)) continue;
+      let representative = [pixels[i], pixels[i + 1], pixels[i + 2]];
+      for (const candidate of representatives) {
+        const distance = Math.abs(candidate[0] - representative[0]) +
+          Math.abs(candidate[1] - representative[1]) + Math.abs(candidate[2] - representative[2]);
+        if (distance <= tolerance) {
+          representative = candidate;
+          break;
+        }
+      }
+      colors.set(key, representative);
+      if (representative[0] === pixels[i] && representative[1] === pixels[i + 1] && representative[2] === pixels[i + 2])
+        representatives.push(representative);
+    }
+    const snapped = new Uint8ClampedArray(pixels);
+    for (let i = 0; i < snapped.length; i += 4) {
+      const representative = colors.get(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`);
+      snapped[i] = representative[0];
+      snapped[i + 1] = representative[1];
+      snapped[i + 2] = representative[2];
+    }
+    return snapped;
   }
 
   function setupPreview() {
     if (three) return;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x141416);
+    renderer.setClearColor(0x000000, 0);
     renderer.outputEncoding = THREE.LinearEncoding;
     renderer.toneMapping = THREE.NoToneMapping;
     ui.canvas.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x141416);
+    scene.background = null;
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     camera.position.set(15, 13, 22);
     const grid = new THREE.GridHelper(40, 40, 0x222226, 0x222226);
@@ -360,10 +425,11 @@
   }
 
   function makeLevel() {
+    meshingPixels = snapSkinColors(skinPixels, Number(ui.tolerance.value));
     const scale = Number(ui.scale.value);
     const armMode = checkedValue("arm-mode");
     const slim = armMode === "slim" || (armMode === "auto" && detectedSlim);
-    const parts = partSpecs(slim), groups = [], previews = [], counts = { transparent: 0, overflow: 0, static: 0 };
+    const parts = selectedPartSpecs(slim), groups = [], previews = [], counts = { transparent: 0, overflow: 0, static: 0 };
     let remainingTransparent = 20;
     const transparentMode = checkedValue("alpha-mode") === "keep";
     for (const part of parts) {
@@ -529,14 +595,23 @@
       { levelNodeStart: { position: { x: 6, y: .5, z: 0 }, rotation: zeroRotation, radius: .5, name: "start0" } },
       { levelNodeFinish: { position: { x: 8, y: .5, z: 0 }, radius: .5 } }
     ];
-    const staticCount = groups.reduce((sum, group) => sum + group.levelNodeGroup.childNodes.length, 0);
+    const includeBaseplate = ui.baseplate.checked;
+    const baseplate = {
+      position: [0, -.5, 0], scale: [24, 1, 24],
+      color: { r: 54 / 255, g: 22 / 255, b: 32 / 255, a: 1 },
+      transparent: false, isOuter: false
+    };
+    const staticCount = groups.reduce((sum, group) => sum + group.levelNodeGroup.childNodes.length, 0) +
+      Number(includeBaseplate);
     counts.static = staticCount;
     const complexity = staticCount * 2 + starts.length;
+    if (includeBaseplate) previews.push({ name: "Baseplate", cubes: [baseplate] });
     return {
       level: {
         formatVersion: 0, title: ui.title.value.trim() || "Minecraft Skin", creators: "",
         description: "Minecraft skin statue made with mc2grab.", complexity,
-        levelNodes: [...starts, ...groups], maxCheckpointCount: 0, tags: [],
+        levelNodes: [...starts, ...groups, ...(includeBaseplate ? [createStatic(baseplate)] : [])],
+        maxCheckpointCount: 0, tags: [],
         defaultSpawnPointID: 0, unlisted: false, showReplays: true
       },
       previews, counts, complexity
@@ -587,6 +662,16 @@
     three.controls.update();
     const emptyMessage = $("preview-empty");
     emptyMessage.hidden = true;
+  }
+
+  function syncArmVisibilityControls() {
+    document.querySelectorAll(".arm-single").forEach((label) => { label.hidden = ui.splitArms.checked; });
+    document.querySelectorAll(".arm-split").forEach((label) => { label.hidden = !ui.splitArms.checked; });
+  }
+
+  function paintRange(input) {
+    const min = Number(input.min), max = Number(input.max);
+    input.style.setProperty("--range-progress", `${(Number(input.value) - min) / (max - min) * 100}%`);
   }
 
   function updateBuild() {
@@ -673,11 +758,28 @@
     catch (error) { ui.status.textContent = error.message; }
   });
   ui.sample.addEventListener("click", sampleSkin);
-  ui.scale.addEventListener("input", () => { ui.scaleValue.value = `${Number(ui.scale.value).toFixed(2)}m`; updateBuild(); });
+  ui.scale.addEventListener("input", () => {
+    ui.scaleValue.value = `${Number(ui.scale.value).toFixed(2)}m`;
+    paintRange(ui.scale);
+    updateBuild();
+  });
+  ui.tolerance.addEventListener("input", () => {
+    ui.toleranceValue.value = ui.tolerance.value;
+    paintRange(ui.tolerance);
+    updateBuild();
+  });
+  ui.splitArms.addEventListener("change", () => {
+    syncArmVisibilityControls();
+    updateBuild();
+  });
+  ui.baseplate.addEventListener("change", updateBuild);
   document.querySelectorAll('input[name="arm-mode"], input[name="overlay-mode"], input[name="alpha-mode"]')
     .forEach((el) => el.addEventListener("change", updateBuild));
   ui.title.addEventListener("input", updateBuild);
   document.querySelectorAll("[data-limb]").forEach((el) => el.addEventListener("change", () => lastBuild && renderPreview(lastBuild)));
   ui.export.addEventListener("click", exportLevel);
+  paintRange(ui.scale);
+  paintRange(ui.tolerance);
+  syncArmVisibilityControls();
   window.addEventListener("error", (event) => console.error("[app]", event.message));
 })();

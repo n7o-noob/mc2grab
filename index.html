@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141416">
+  <meta name="theme-color" content="#1b1114">
   <title>mc2grab</title>
   <link rel="stylesheet" href="./style.css">
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
@@ -59,6 +59,16 @@
         </div>
       </fieldset>
 
+      <label class="toggle-control"><input id="split-arm-rig" type="checkbox" checked><span>Split Arm Rig (Elbows)</span></label>
+
+      <label class="scale-control tolerance-control" for="color-tolerance">
+        <span>Color Tolerance</span>
+        <input id="color-tolerance" type="range" min="0" max="15" step="1" value="3">
+        <output id="tolerance-value">3</output>
+      </label>
+
+      <label class="toggle-control"><input id="include-baseplate" type="checkbox" checked><span>Include Baseplate</span></label>
+
       <fieldset class="control-group">
         <legend>Transparent</legend>
         <div class="segmented">
@@ -72,8 +82,12 @@
         <div class="limb-list">
           <label><input type="checkbox" data-limb="Head" checked><span>Head</span></label>
           <label><input type="checkbox" data-limb="Torso" checked><span>Torso</span></label>
-          <label><input type="checkbox" data-limb="RightArm" checked><span>R-Arm</span></label>
-          <label><input type="checkbox" data-limb="LeftArm" checked><span>L-Arm</span></label>
+          <label class="arm-single"><input type="checkbox" data-limb="RightArm" checked><span>R-Arm</span></label>
+          <label class="arm-single"><input type="checkbox" data-limb="LeftArm" checked><span>L-Arm</span></label>
+          <label class="arm-split" hidden><input type="checkbox" data-limb="RightUpperArm" checked><span>R-Upper</span></label>
+          <label class="arm-split" hidden><input type="checkbox" data-limb="RightLowerArm" checked><span>R-Forearm</span></label>
+          <label class="arm-split" hidden><input type="checkbox" data-limb="LeftUpperArm" checked><span>L-Upper</span></label>
+          <label class="arm-split" hidden><input type="checkbox" data-limb="LeftLowerArm" checked><span>L-Forearm</span></label>
           <label><input type="checkbox" data-limb="RightLeg" checked><span>R-Leg</span></label>
           <label><input type="checkbox" data-limb="LeftLeg" checked><span>L-Leg</span></label>
         </div>
