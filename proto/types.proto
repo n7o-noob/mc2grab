@@ -1,0 +1,82 @@
+syntax = "proto3";
+package COD.Level;
+
+message Vector {
+  float x = 1;
+  float y = 2;
+  float z = 3;
+}
+
+message Quaternion {
+  float x = 1;
+  float y = 2;
+  float z = 3;
+  float w = 4;
+}
+
+message Color {
+  float r = 1;
+  float g = 2;
+  float b = 3;
+  float a = 4;
+}
+
+enum LevelNodeShape {
+  START = 0;
+  FINISH = 1;
+  CUBE = 1000;
+}
+
+enum LevelNodeMaterial {
+  DEFAULT = 0;
+  DEFAULT_COLORED = 8;
+}
+
+message LevelNodeGroup {
+  Vector position = 1;
+  Vector scale = 2;
+  Quaternion rotation = 3;
+  repeated LevelNode childNodes = 4;
+  string name = 5;
+  bool physicsObject = 6;
+  bool localPhysicsObject = 7;
+  float mass = 8;
+}
+
+message LevelNodeStart {
+  Vector position = 1;
+  Quaternion rotation = 2;
+  float radius = 3;
+  string name = 4;
+  bool isHidden = 5;
+}
+
+message LevelNodeFinish {
+  Vector position = 1;
+  float radius = 2;
+}
+
+message LevelNodeStatic {
+  LevelNodeShape shape = 1;
+  LevelNodeMaterial material = 2;
+  Vector position = 3;
+  Vector scale = 4;
+  Quaternion rotation = 5;
+  Color color1 = 6;
+  Color color2 = 9;
+  bool isNeon = 7;
+  bool isTransparent = 8;
+  bool isGrabbable = 10;
+  bool isGrapplable = 11;
+  bool isPassable = 12;
+}
+
+message LevelNode {
+  bool isLocked = 6;
+  oneof content {
+    LevelNodeStart levelNodeStart = 1;
+    LevelNodeFinish levelNodeFinish = 2;
+    LevelNodeStatic levelNodeStatic = 3;
+    LevelNodeGroup levelNodeGroup = 7;
+  }
+}
