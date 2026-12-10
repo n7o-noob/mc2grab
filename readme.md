@@ -2,7 +2,7 @@
 
 browser tool that turns 64x64 minecraft skins into `.level` files for **grab vr** (made it so i could do it on quest/phone with no pc).
 
-link: `https://github.io`
+link: [`here`](https://n7o-noob.github.io/mc2grab/)
 
 ### what it does
 - converts a 64x64 skin png into blocks
@@ -15,4 +15,3 @@ link: `https://github.io`
 ### how to use
 upload your 64x64 skin png, mess with the scale or layer offset if u want, and hit export. then just move the `.level` file into `Android/data/com.slindev.grab/files/levels/user/` on your quest and open it in the editor.
 
-link: **https://n7o-noob.github.io/mc2grab/**
