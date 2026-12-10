@@ -28,9 +28,9 @@
       { name: "Torso", dims: [8, 12, 4], pivot: [0, 12, 0], centerOffset: [0, 6, 0],
         base: map([20, 16, 8, 4], [28, 16, 8, 4], [16, 20, 4, 12], [20, 20, 8, 12], [28, 20, 4, 12], [32, 20, 8, 12]),
         outer: map([20, 32, 8, 4], [28, 32, 8, 4], [16, 36, 4, 12], [20, 36, 8, 12], [28, 36, 4, 12], [32, 36, 8, 12]) },
-      { name: "RightArm", dims: [armWidth, 12, 4], pivot: [-6, 24, 0], centerOffset: [0, -6, 0],
+      { name: "RightArm", dims: [armWidth, 12, 4], pivot: [-(4 + armWidth / 2), 24, 0], centerOffset: [0, -6, 0],
         base: arm(40, 16, armWidth), outer: arm(40, 32, armWidth) },
-      { name: "LeftArm", dims: [armWidth, 12, 4], pivot: [6, 24, 0], centerOffset: [0, -6, 0],
+      { name: "LeftArm", dims: [armWidth, 12, 4], pivot: [4 + armWidth / 2, 24, 0], centerOffset: [0, -6, 0],
         base: arm(32, 48, armWidth), outer: arm(48, 48, armWidth) },
       { name: "RightLeg", dims: [4, 12, 4], pivot: [-2, 12, 0], centerOffset: [0, -6, 0],
         base: map([4, 16, 4, 4], [8, 16, 4, 4], [0, 20, 4, 12], [4, 20, 4, 12], [8, 20, 4, 12], [12, 20, 4, 12]),
@@ -93,9 +93,9 @@
   const axes = {
     top:    { normal: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },
     bottom: { normal: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },
-    right:  { normal: [-1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },
+    right:  { normal: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
     front:  { normal: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },
-    left:   { normal: [1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
+    left:   { normal: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },
     back:   { normal: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] }
   };
 
@@ -105,11 +105,11 @@
     const uSize = (Math.abs(spec.u[0]) ? dims[0] : Math.abs(spec.u[1]) ? dims[1] : dims[2]);
     const vSize = (Math.abs(spec.v[0]) ? dims[0] : Math.abs(spec.v[1]) ? dims[1] : dims[2]);
     const planeOffsetU = (u + depth.w / 2) - uSize / 2;
-    const planeOffsetV = (v + depth.h / 2) - vSize / 2;
+    const planeOffsetV = vSize / 2 - (v + depth.h / 2);
     const center = [0, 0, 0];
     for (let i = 0; i < 3; i++) center[i] =
       spec.u[i] * planeOffsetU + spec.v[i] * planeOffsetV +
-      spec.normal[i] * (nHalf + normalOffset + thickness / 2);
+      spec.normal[i] * (nHalf + normalOffset);
     const sizes = [1, 1, 1];
     for (let i = 0; i < 3; i++) {
       if (spec.u[i]) sizes[i] = depth.w;
@@ -194,15 +194,24 @@
         childNodes.push(createStatic(localCube));
         partCubes.push({ ...localCube, position: localCube.position.map((v, i) => v + part.pivot[i] * scale) });
       };
+      addCube({
+        position: [0, 0, 0],
+        scale: part.dims.map((dimension) => (dimension - .04) * scale),
+        color: { r: .12, g: .12, b: .12, a: 1 },
+        transparent: false
+      });
+      const baseTileThickness = .04;
       for (const face of faces) {
         const cells = faceCells(part, face, part.base[face]);
-        const opaque = greedyRects(cells, (px) => px[3] > 0 || part.name === "Head", true);
-        for (const rect of opaque) {
-          const cube = makeCube(localPart, face, rect.x, rect.y, rect.color, rect, 1, 0);
-          addCube(cube);
+        for (let row = 0; row < cells.length; row++) for (let col = 0; col < cells[row].length; col++) {
+          const pixel = cells[row][col];
+          if (pixel[3] === 0) continue;
+          const rect = { x: col, y: row, w: 1, h: 1 };
+          const color = readColor([pixel[0], pixel[1], pixel[2], 255]);
+          addCube(makeCube(localPart, face, col, row, color, rect, baseTileThickness, -baseTileThickness / 2));
         }
       }
-      const outerMode = ui.overlay.value === "full" ? { offset: 1, thick: 1 } : { offset: .25, thick: .5 };
+      const outerMode = ui.overlay.value === "full" ? { offset: .5, thick: 1 } : { offset: .25, thick: .5 };
       const outerGrids = {};
       for (const face of faces) {
         const cells = faceCells(part, face, part.outer[face]);
@@ -244,7 +253,7 @@
           const list = [];
           for (let k = 0; k < (horizontal ? grid.length : grid[0].length); k++) {
             const row = horizontal ? k : edgeIndex, col = horizontal ? edgeIndex : k;
-            const coord = horizontal ? k + .5 - grid.length / 2 : k + .5 - grid[0].length / 2;
+            const coord = horizontal ? grid.length / 2 - (k + .5) : k + .5 - grid[0].length / 2;
             const px = grid[row][col];
             const along = horizontal ? axis.v : axis.u;
             list.push({ coord: Math.round(coord * dot(along, edgeAxis) * 1000) / 1000, px });
@@ -260,8 +269,8 @@
           const nHalfB = (Math.abs(b.normal[0]) ? part.dims[0] : Math.abs(b.normal[1]) ? part.dims[1] : part.dims[2]) / 2;
           const position = [0, 0, 0];
           for (let axis = 0; axis < 3; axis++)
-            position[axis] = (a.normal[axis] * (nHalfA + outerMode.offset + outerMode.thick / 2) +
-              b.normal[axis] * (nHalfB + outerMode.offset + outerMode.thick / 2) +
+            position[axis] = (a.normal[axis] * (nHalfA + outerMode.offset) +
+              b.normal[axis] * (nHalfB + outerMode.offset) +
               edgeAxis[axis] * entry.coord) * scale;
           const dimensions = [1, 1, 1];
           for (let axis = 0; axis < 3; axis++) {
@@ -334,7 +343,9 @@
     three.controls.target.set(0, 4 * (s / .25), 0);
     three.camera.position.set(15 * (s / .25), 13 * (s / .25), 22 * (s / .25));
     three.controls.update();
-    $("preview-empty").hidden = true;
+    const emptyMessage = $("preview-empty");
+    emptyMessage.hidden = true;
+    emptyMessage.style.display = "none";
   }
 
   function updateBuild() {
