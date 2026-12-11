@@ -18,7 +18,7 @@
     svMarker: $("sv-marker"), hue: $("hue-input"), alpha: $("alpha-input"),
     alphaValue: $("alpha-value"), hex: $("hex-input"), recent: $("recent-swatches"),
     uvPosition: $("uv-position"), undo: $("undo-button"), redo: $("redo-button"),
-    uvGuide: $("uv-guide"), viewBadge: $("view-badge")
+    uvGuide: $("uv-guide"), viewBadge: $("view-badge"), outerEyeIcon: $("outer-eye-icon")
   };
   const faces = ["top", "bottom", "right", "front", "left", "back"];
   const zeroRotation = { x: 0, y: 0, z: 0, w: 1 };
@@ -752,6 +752,19 @@
   function syncArmVisibilityControls() {
     document.querySelectorAll(".arm-single").forEach((label) => { label.hidden = ui.splitArms.checked; });
     document.querySelectorAll(".arm-split").forEach((label) => { label.hidden = !ui.splitArms.checked; });
+    refreshIcons();
+  }
+
+  function refreshIcons() {
+    window.lucide?.createIcons();
+  }
+
+  function updateOuterEyeIcon() {
+    const icon = document.createElement("i");
+    icon.setAttribute("data-lucide", ui.showOuter.checked ? "eye" : "eye-off");
+    icon.setAttribute("aria-hidden", "true");
+    ui.outerEyeIcon.replaceChildren(icon);
+    refreshIcons();
   }
 
   function paintRange(input) {
@@ -771,6 +784,7 @@
     ui.export.disabled = false;
     ui.savePng.disabled = false;
     drawUV();
+    refreshIcons();
   }
 
   function drawUV() {
@@ -1281,7 +1295,7 @@
     syncHistoryButtons();
     detectedSlim = skinPixels[(44 * 64 + 50) * 4 + 3] === 0;
     $("preview-empty").hidden = true;
-    ui.armDetection.textContent = `auto · ${detectedSlim ? "3px" : "4px"}`;
+    ui.armDetection.textContent = `(${detectedSlim ? "3px" : "4px"})`;
     ui.status.textContent = `${label} // 64×64 // ${detectedSlim ? "slim" : "classic"} arms`;
     ui.export.disabled = false;
     updateBuild();
@@ -1386,6 +1400,7 @@
   }));
   ui.showOuter.addEventListener("change", () => {
     outerVisible = ui.showOuter.checked;
+    updateOuterEyeIcon();
     if (lastBuild) renderPreview(lastBuild);
   });
   ui.brushIntensity.addEventListener("input", () => {
@@ -1539,5 +1554,6 @@
   ui.scaleValue.value = Number(ui.scale.value).toFixed(2);
   ui.uv.style.width = "216px";
   syncArmVisibilityControls();
+  refreshIcons();
   window.addEventListener("error", (event) => console.error("[app]", event.message));
 })();
