@@ -66,16 +66,14 @@
         base[face] = [part.base[face][0], part.base[face][1] + index * 6, part.base[face][2], 6];
         outer[face] = [part.outer[face][0], part.outer[face][1] + index * 6, part.outer[face][2], 6];
       }
-      const baseSeam = [part.base.front[0], part.base.front[1] + index * 6 + (index ? 0 : 5), part.base.front[2], 1];
-      const outerSeam = [part.outer.front[0], part.outer.front[1] + index * 6 + (index ? 0 : 5), part.outer.front[2], 1];
-      base.top = index ? baseSeam : part.base.top;
-      base.bottom = index ? part.base.bottom : baseSeam;
-      outer.top = index ? outerSeam : part.outer.top;
-      outer.bottom = index ? part.outer.bottom : outerSeam;
+      base.top = index ? null : part.base.top;
+      base.bottom = index ? part.base.bottom : null;
+      outer.top = index ? null : part.outer.top;
+      outer.bottom = index ? part.outer.bottom : null;
       const upper = index === 0;
       return {
         ...part,
-        name: `${part.name === "RightArm" ? "Right" : "Left"}${upper ? "UpperArm" : "LowerArm"}`,
+        name: `${part.name === "RightArm" ? "Right" : "Left"}${upper ? "UpperArm" : "Forearm"}`,
         dims: [part.dims[0], 6, part.dims[2]],
         pivot: [part.pivot[0], upper ? 24 : 18, part.pivot[2]],
         centerOffset: [0, -3, 0],
@@ -218,15 +216,18 @@
   }
 
   function faceCells(part, faceName, rect) {
+    const dims = axes[faceName];
+    const uSize = Math.abs(dims.u[0]) ? part.dims[0] : Math.abs(dims.u[1]) ? part.dims[1] : part.dims[2];
+    const vSize = Math.abs(dims.v[0]) ? part.dims[0] : Math.abs(dims.v[1]) ? part.dims[1] : part.dims[2];
+    if (!rect) return Array.from({ length: vSize }, () =>
+      Array.from({ length: uSize }, () => [0, 0, 0, 0])
+    );
     const [x, y, width, height] = rect;
     const grid = [];
     for (let row = 0; row < height; row++) {
       grid[row] = [];
       for (let col = 0; col < width; col++) grid[row][col] = readPixel(x + col, y + row);
     }
-    const dims = axes[faceName];
-    const uSize = Math.abs(dims.u[0]) ? part.dims[0] : Math.abs(dims.u[1]) ? part.dims[1] : part.dims[2];
-    const vSize = Math.abs(dims.v[0]) ? part.dims[0] : Math.abs(dims.v[1]) ? part.dims[1] : part.dims[2];
     // UV rectangles can face a different way than the model axes; resize only when an arm uses 3px geometry.
     const cells = [];
     for (let row = 0; row < vSize; row++) {
@@ -625,7 +626,7 @@
     const includeBaseplate = ui.baseplate.checked;
     const baseplate = {
       position: [0, -.5, 0], scale: [24, 1, 24],
-      color: { r: 54 / 255, g: 22 / 255, b: 32 / 255, a: 1 },
+      color: { r: 36 / 255, g: 59 / 255, b: 48 / 255, a: 1 },
       transparent: false, isOuter: false
     };
     const staticCount = groups.reduce((sum, group) => sum + group.levelNodeGroup.childNodes.length, 0) +
