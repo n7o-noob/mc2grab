@@ -177,9 +177,9 @@
   }
 
   const axes = {
-    // UV row 0 is the back edge on top, but the front edge when viewed from below.
+    // UV row 0 is the back edge on top; bottom-face v is reversed.
     top:    { normal: [0, 1, 0], u: [1, 0, 0], v: [0, 0, -1] },
-    bottom: { normal: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },
+    bottom: { normal: [0, -1, 0], u: [1, 0, 0], v: [0, 0, -1] },
     right:  { normal: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
     front:  { normal: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },
     left:   { normal: [1, 0, 0], u: [0, 0, -1], v: [0, 1, 0] },
