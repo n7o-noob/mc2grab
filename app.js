@@ -464,7 +464,15 @@
       const childNodes = [], partCubes = [];
       const localPart = { ...part, dims: part.dims };
       const addCube = (cube) => {
-        const localCube = { ...cube, position: cube.position.map((v, i) => v + part.centerOffset[i] * scale) };
+        const isForearm = part.name === "RightForearm" || part.name === "LeftForearm";
+        const inset = (axis) => (part.dims[axis] - .04) / part.dims[axis];
+        const localCube = {
+          ...cube,
+          position: cube.position.map((v, i) =>
+            (isForearm && (i === 0 || i === 2) ? v * inset(i) : v) + part.centerOffset[i] * scale
+          ),
+          scale: cube.scale.map((v, i) => isForearm && (i === 0 || i === 2) ? v * inset(i) : v)
+        };
         childNodes.push(createStatic(localCube));
         partCubes.push({ ...localCube, position: localCube.position.map((v, i) => v + part.pivot[i] * scale) });
       };
