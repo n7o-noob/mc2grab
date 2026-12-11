@@ -815,3 +815,23 @@ border-color: var(--accent);
 .color-label { display: none; }
 .drawer-buttons button { padding: 2px 6px; font-size: 11px; }
 }
+/* 1. Replace soft Nunito Sans with crisp technical IBM Plex Sans */
+@import url('https://googleapis.com');
+
+:root {
+  font: 12px "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* 2. Un-float Paint | Orbit so it sits cleanly on the far right of the toolbar */
+.mode-toggle {
+  position: static;
+  transform: none;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+/* 3. Keep the top-right Export .level button visible next to the stats */
+.menu-status .export-button {
+  display: inline-flex;
+  align-items: center;
+}
