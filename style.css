@@ -138,7 +138,7 @@ input[type="range"] {
 .segmented input:checked + span { color: var(--mint); background: #1a3026; }
 .segmented input:focus-visible + span { outline: 1px solid var(--mint); outline-offset: 1px; }
 .subtle { color: #7d858c; font-size: 9px; font-weight: 400; }
-.rig-options { display: flex; min-height: 27px; align-items: center; gap: 12px; padding: 0 7px; background: #202327; border-bottom: 1px solid #2b2f36; }
+.rig-options { display: flex; min-height: 27px; align-items: center; gap: 8px; padding: 0 7px; background: #202327; border-bottom: 1px solid #2b2f36; }
 .rig-options label { display: flex; align-items: center; gap: 4px; color: #bcc2c7; font-size: 10px; cursor: pointer; }
 .rig-options input { width: 12px; height: 12px; margin: 0; }
 .outliner-list { min-height: 0; overflow: hidden; }

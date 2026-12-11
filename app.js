@@ -4,7 +4,7 @@
     file: $("skin-file"), sample: $("sample-button"), status: $("file-status"),
     canvas: $("preview"), scale: $("voxel-scale"), scaleValue: $("scale-value"),
     uv: $("uv-canvas"), grid: $("grid-toggle"), savePng: $("save-png"),
-    splitArms: $("split-arm-rig"), tolerance: $("color-tolerance"),
+    splitArms: $("split-arm-rig"), backElbowPivot: $("back-elbow-pivot"), tolerance: $("color-tolerance"),
     toleranceValue: $("tolerance-value"), baseplate: $("include-baseplate"),
     showOuter: $("show-outer"), mirrorToggle: $("mirror-toggle"),
     armDetection: $("arm-detection"), transparent: $("transparent-count"),
@@ -74,9 +74,15 @@
       return {
         ...part,
         name: `${part.name === "RightArm" ? "Right" : "Left"}${upper ? "UpperArm" : "Forearm"}`,
-        dims: [part.dims[0], 6, part.dims[2]],
-        pivot: [part.pivot[0], upper ? 24 : 18, part.pivot[2]],
-        centerOffset: [0, -3, 0],
+        dims: [part.dims[0], upper ? 6 : 6.02, part.dims[2]],
+        pivot: [
+          part.pivot[0], upper ? 24 : 18,
+          !upper && ui.backElbowPivot.checked ? -part.dims[2] / 2 : part.pivot[2]
+        ],
+        centerOffset: [
+          0, -3,
+          !upper && ui.backElbowPivot.checked ? part.centerOffset[2] + part.dims[2] / 2 : 0
+        ],
         base, outer
       };
     };
@@ -211,14 +217,38 @@
     };
   }
 
+  function trimBaseTile(cube, part, faceName, rect, grid, thickness, scale) {
+    if (faceName === "front" || faceName === "back") return cube;
+    const spec = axes[faceName], trimmedAxes = faceName === "top" || faceName === "bottom" ? [0, 2] : [2];
+    const isForearm = part.name === "RightForearm" || part.name === "LeftForearm";
+    const inset = (axis) => isForearm ? (part.dims[axis] - .04) / part.dims[axis] : 1;
+    const width = grid[0].length, height = grid.length;
+    const trimEdge = (vector, axis, atStart, atEnd, startDirection, endDirection) => {
+      if (!trimmedAxes.includes(axis)) return;
+      if (atStart) {
+        cube.position[axis] += vector[axis] * startDirection * thickness / (2 * inset(axis)) * scale;
+        cube.scale[axis] -= thickness / inset(axis) * scale;
+      }
+      if (atEnd) {
+        cube.position[axis] += vector[axis] * endDirection * thickness / (2 * inset(axis)) * scale;
+        cube.scale[axis] -= thickness / inset(axis) * scale;
+      }
+    };
+    const uAxis = spec.u.findIndex((value) => value !== 0);
+    const vAxis = spec.v.findIndex((value) => value !== 0);
+    trimEdge(spec.u, uAxis, rect.x === 0, rect.x + rect.w === width, 1, -1);
+    trimEdge(spec.v, vAxis, rect.y === 0, rect.y + rect.h === height, -1, 1);
+    return cube;
+  }
+
   function checkedValue(name) {
     return document.querySelector(`input[name="${name}"]:checked`).value;
   }
 
   function faceCells(part, faceName, rect) {
     const dims = axes[faceName];
-    const uSize = Math.abs(dims.u[0]) ? part.dims[0] : Math.abs(dims.u[1]) ? part.dims[1] : part.dims[2];
-    const vSize = Math.abs(dims.v[0]) ? part.dims[0] : Math.abs(dims.v[1]) ? part.dims[1] : part.dims[2];
+    const uSize = Math.round(Math.abs(dims.u[0]) ? part.dims[0] : Math.abs(dims.u[1]) ? part.dims[1] : part.dims[2]);
+    const vSize = Math.round(Math.abs(dims.v[0]) ? part.dims[0] : Math.abs(dims.v[1]) ? part.dims[1] : part.dims[2]);
     if (!rect) return Array.from({ length: vSize }, () =>
       Array.from({ length: uSize }, () => [0, 0, 0, 0])
     );
@@ -321,7 +351,7 @@
   }
 
   function throughLimbMesh(part, faceGrids) {
-    const dimensions = part.dims;
+    const dimensions = part.dims.map(Math.round);
     const occupied = new Map(), faceMasks = Object.fromEntries(faces.map((face) => [
       face, faceGrids[face].map((row) => row.map(() => false))
     ]));
@@ -521,7 +551,8 @@
         }
 
         for (const face of faces) for (const rect of selectedRects[face]) {
-          addCube(makeCube(localPart, face, rect.x, rect.y, rect.color, rect, baseTileThickness, -baseTileThickness / 2));
+          const cube = makeCube(localPart, face, rect.x, rect.y, rect.color, rect, baseTileThickness, -baseTileThickness / 2);
+          addCube(trimBaseTile(cube, part, face, rect, baseGrids[face], baseTileThickness, scale));
         }
       }
       const selectedOuterMode = checkedValue("overlay-mode");
@@ -661,6 +692,7 @@
       const axis = axes[face], dims = part.dims;
       const uSize = Math.abs(axis.u[0]) ? dims[0] : Math.abs(axis.u[1]) ? dims[1] : dims[2];
       const vSize = Math.abs(axis.v[0]) ? dims[0] : Math.abs(axis.v[1]) ? dims[1] : dims[2];
+      const uCells = Math.round(uSize), vCells = Math.round(vSize);
       const nHalf = (Math.abs(axis.normal[0]) ? dims[0] : Math.abs(axis.normal[1]) ? dims[1] : dims[2]) / 2;
       const faceOffset = layer === "base" ? .008 : outerMode.offset + outerMode.thick / 2 + .008;
       const centerOffset = part.pivot.map((value, i) => value + part.centerOffset[i]);
@@ -671,12 +703,12 @@
             axis.normal[i] * (nHalf + faceOffset)) * scale;
         return p;
       };
-      for (let edge = 0; edge <= uSize; edge++) {
-        const u = edge - uSize / 2;
+      for (let edge = 0; edge <= uCells; edge++) {
+        const u = edge * uSize / uCells - uSize / 2;
         positions.push(...point(u, vSize / 2), ...point(u, -vSize / 2));
       }
-      for (let edge = 0; edge <= vSize; edge++) {
-        const v = vSize / 2 - edge;
+      for (let edge = 0; edge <= vCells; edge++) {
+        const v = vSize / 2 - edge * vSize / vCells;
         positions.push(...point(-uSize / 2, v), ...point(uSize / 2, v));
       }
     }
@@ -1398,6 +1430,7 @@
     syncArmVisibilityControls();
     updateBuild();
   });
+  ui.backElbowPivot.addEventListener("change", updateBuild);
   ui.baseplate.addEventListener("change", updateBuild);
   document.querySelectorAll('input[name="arm-mode"], input[name="overlay-mode"], input[name="alpha-mode"]')
     .forEach((el) => el.addEventListener("change", updateBuild));
