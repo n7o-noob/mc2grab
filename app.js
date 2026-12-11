@@ -7,7 +7,6 @@
     splitArms: $("split-arm-rig"), tolerance: $("color-tolerance"),
     toleranceValue: $("tolerance-value"), baseplate: $("include-baseplate"),
     showOuter: $("show-outer"), mirrorToggle: $("mirror-toggle"),
-    inspector: $("inspector"), inspectorToggle: $("inspector-toggle"),
     armDetection: $("arm-detection"), transparent: $("transparent-count"),
     warning: $("trans-warning"), title: $("level-title"), export: $("export-button"),
     exportStatus: $("export-status"), stats: $("preview-stats"),
@@ -18,7 +17,8 @@
     pickerClose: $("picker-close"), saturationValue: $("saturation-value"),
     svMarker: $("sv-marker"), hue: $("hue-input"), alpha: $("alpha-input"),
     alphaValue: $("alpha-value"), hex: $("hex-input"), recent: $("recent-swatches"),
-    uvPosition: $("uv-position"), undo: $("undo-button"), redo: $("redo-button")
+    uvPosition: $("uv-position"), undo: $("undo-button"), redo: $("redo-button"),
+    uvGuide: $("uv-guide"), viewBadge: $("view-badge")
   };
   const faces = ["top", "bottom", "right", "front", "left", "back"];
   const zeroRotation = { x: 0, y: 0, z: 0, w: 1 };
@@ -157,12 +157,19 @@
     };
     new ResizeObserver(resize).observe(ui.canvas);
     resize();
-    const animate = () => {
+    let frameCount = 0, lastFpsUpdate = performance.now();
+    const animate = (now) => {
       requestAnimationFrame(animate);
       controls.update();
       renderer.render(scene, camera);
+      frameCount++;
+      if (now - lastFpsUpdate >= 1000) {
+        ui.viewBadge.textContent = `${Math.round(frameCount * 1000 / (now - lastFpsUpdate))} FPS · ${editLayer.toUpperCase()}`;
+        frameCount = 0;
+        lastFpsUpdate = now;
+      }
     };
-    animate();
+    requestAnimationFrame(animate);
     three = { renderer, scene, camera, controls, root, boxGeo, edgeGeo, raycaster };
     bind3DPainting(renderer.domElement);
   }
@@ -760,7 +767,7 @@
     ui.warning.textContent = lastBuild.counts.overflow
       ? `${lastBuild.counts.overflow} extra transparent patches converted to opaque to stay under GRAB's limit.`
       : "";
-    ui.stats.textContent = `blocks: ${lastBuild.counts.static + 2} | complexity: ${lastBuild.complexity} | trans: ${lastBuild.counts.transparent}/20`;
+    ui.stats.textContent = `${lastBuild.counts.static + 2} blks · ${lastBuild.complexity} cmplx · ${lastBuild.counts.transparent}/20 trans`;
     ui.export.disabled = false;
     ui.savePng.disabled = false;
     drawUV();
@@ -778,6 +785,24 @@
     sourceContext.putImageData(new ImageData(new Uint8ClampedArray(skinPixels), 64, 64), 0, 0);
     context.imageSmoothingEnabled = false;
     context.drawImage(uvSource, 0, 0, ui.uv.width, ui.uv.height);
+    if (ui.uvGuide.value !== "off") {
+      const layer = ui.uvGuide.value;
+      const colors = ["#00ff80", "#ffcb6b", "#80baff", "#ff80c0", "#b9a0ff", "#ff8c70"];
+      const parts = currentParts();
+      context.lineWidth = Math.max(1, ui.uv.width / 512);
+      parts.forEach((part, partIndex) => {
+        for (const face of faces) {
+          const [x, y, width, height] = part[layer][face];
+          context.strokeStyle = colors[partIndex % colors.length];
+          context.strokeRect(
+            x * ui.uv.width / 64 + .5,
+            y * ui.uv.height / 64 + .5,
+            width * ui.uv.width / 64 - 1,
+            height * ui.uv.height / 64 - 1
+          );
+        }
+      });
+    }
     if (gridVisible) {
       const stepX = ui.uv.width / 64, stepY = ui.uv.height / 64;
       context.beginPath();
@@ -1316,24 +1341,33 @@
   ui.sample.addEventListener("click", sampleSkin);
   ui.grid.addEventListener("click", () => {
     gridVisible = !gridVisible;
-    ui.grid.textContent = `Grid: ${gridVisible ? "On" : "Off"}`;
     ui.grid.setAttribute("aria-pressed", `${gridVisible}`);
     drawUV();
     if (lastBuild) renderPreview(lastBuild);
   });
   ui.savePng.addEventListener("click", saveEditedPng);
-  ui.inspectorToggle.addEventListener("click", () => {
-    const collapsed = ui.inspector.classList.toggle("is-collapsed");
-    document.querySelector(".tool").classList.toggle("inspector-collapsed", collapsed);
-    ui.inspectorToggle.setAttribute("aria-expanded", `${!collapsed}`);
-  });
+  document.querySelector('[data-command="open"]').addEventListener("click", () => ui.file.click());
   ui.scale.addEventListener("input", () => {
-    ui.scaleValue.value = `${Number(ui.scale.value).toFixed(2)}m`;
+    ui.scaleValue.value = Number(ui.scale.value).toFixed(2);
+    paintRange(ui.scale);
+    updateBuild();
+  });
+  ui.scaleValue.addEventListener("input", () => {
+    const value = Number(ui.scaleValue.value);
+    if (!Number.isFinite(value)) return;
+    ui.scale.value = `${Math.max(.1, Math.min(1, value))}`;
     paintRange(ui.scale);
     updateBuild();
   });
   ui.tolerance.addEventListener("input", () => {
     ui.toleranceValue.value = ui.tolerance.value;
+    paintRange(ui.tolerance);
+    updateBuild();
+  });
+  ui.toleranceValue.addEventListener("input", () => {
+    const value = Number(ui.toleranceValue.value);
+    if (!Number.isFinite(value)) return;
+    ui.tolerance.value = `${Math.max(0, Math.min(15, Math.round(value)))}`;
     paintRange(ui.tolerance);
     updateBuild();
   });
@@ -1347,6 +1381,8 @@
   document.querySelectorAll('input[name="edit-layer"]').forEach((el) => el.addEventListener("change", () => {
     editLayer = checkedValue("edit-layer");
     setActiveTool(activeTool);
+    ui.viewBadge.textContent = `— FPS · ${editLayer.toUpperCase()}`;
+    drawUV();
   }));
   ui.showOuter.addEventListener("change", () => {
     outerVisible = ui.showOuter.checked;
@@ -1364,6 +1400,42 @@
   ui.title.addEventListener("input", updateBuild);
   document.querySelectorAll("[data-limb]").forEach((el) => el.addEventListener("change", () => lastBuild && renderPreview(lastBuild)));
   ui.export.addEventListener("click", exportLevel);
+  $("uv-guide").addEventListener("change", drawUV);
+  document.querySelectorAll("[data-uv-zoom]").forEach((button) => button.addEventListener("click", () => {
+    const zoom = Number(button.dataset.uvZoom);
+    ui.uv.style.width = `${Math.min(216 * zoom, 864)}px`;
+    document.querySelectorAll("[data-uv-zoom]").forEach((option) =>
+      option.setAttribute("aria-pressed", `${option === button}`));
+  }));
+  document.querySelectorAll(".mobile-drawers [data-drawer]").forEach((button) => button.addEventListener("click", () => {
+    const tool = document.querySelector(".tool");
+    const drawer = tool.dataset.drawer === button.dataset.drawer ? "" : button.dataset.drawer;
+    tool.dataset.drawer = drawer;
+    document.querySelectorAll(".mobile-drawers [data-drawer]").forEach((option) =>
+      option.setAttribute("aria-pressed", `${option.dataset.drawer === drawer}`));
+  }));
+  document.querySelectorAll("[data-command]").forEach((button) => button.addEventListener("click", () => {
+    const tool = document.querySelector(".tool");
+    const action = button.dataset.command;
+    if (action === "undo") undoEdit();
+    else if (action === "redo") undoEdit(true);
+    else if (action === "export") exportLevel();
+    else if (action === "copy-base") transferLayer("base", "outer");
+    else if (action === "merge-outer") transferLayer("outer", "base", true);
+    else if (action === "clear-outer") transferLayer("clear");
+    else if (action === "split") {
+      ui.splitArms.checked = !ui.splitArms.checked;
+      ui.splitArms.dispatchEvent(new Event("change"));
+    } else if (action === "baseplate") {
+      ui.baseplate.checked = !ui.baseplate.checked;
+      updateBuild();
+    } else if (action === "drawer-uv" || action === "drawer-mesh") {
+      tool.dataset.drawer = action === "drawer-uv" ? "uv" : "mesh";
+      document.querySelectorAll(".mobile-drawers [data-drawer]").forEach((option) =>
+        option.setAttribute("aria-pressed", `${option.dataset.drawer === tool.dataset.drawer}`));
+    }
+    button.closest("details")?.removeAttribute("open");
+  }));
   ui.uv.addEventListener("pointerdown", (event) => {
     if (activeTool === "orbit" || !skinPixels) return;
     const point = uvPoint(event);
@@ -1464,6 +1536,8 @@
   setBrushColor(activeColor);
   syncHistoryButtons();
   ui.grid.setAttribute("aria-pressed", "true");
+  ui.scaleValue.value = Number(ui.scale.value).toFixed(2);
+  ui.uv.style.width = "216px";
   syncArmVisibilityControls();
   window.addEventListener("error", (event) => console.error("[app]", event.message));
 })();
