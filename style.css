@@ -7,8 +7,6 @@
   font-variant-numeric: tabular-nums;
   color: #dcdfe4;
   background: #141619;
-
-  /* Solid Studio Surfaces */
   --bg-canvas: #141619;
   --bg-bar: #1a1d21;
   --bg-panel: #1f2328;
@@ -17,14 +15,13 @@
   --bg-hover: #343a43;
   --border: #2e333b;
   --border-strong: #3d444e;
-
-  /* Typography & Studio Cobalt Accent */
   --text: #dcdfe4;
   --text-muted: #8c95a2;
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-tint: rgba(59, 130, 246, 0.16);
-  --accent-border: rgba(59, 130, 246, 0.55);
+  --accent: #f59e0b;
+  --accent-hover: #d97706;
+  --accent-tint: rgba(245, 158, 11, 0.16);
+  --accent-border: rgba(245, 158, 11, 0.55);
+  --ink: #14110b;
   --safe: #22c55e;
   --warn: #eab308;
   --danger: #ef4444;
@@ -72,9 +69,6 @@ input[type="range"] { height: 4px; margin: 0; }
   border: 0;
 }
 
-/* =========================================================
-   WORKBENCH GRID LAYOUT (3-Row Docked Desktop)
-   ========================================================= */
 .tool {
   position: relative;
   display: grid;
@@ -86,9 +80,6 @@ input[type="range"] { height: 4px; margin: 0; }
   background: var(--bg-canvas);
 }
 
-/* =========================================================
-   ROW 1: TOP MENU BAR
-   ========================================================= */
 .menu-bar {
   z-index: 20;
   grid-column: 1 / -1;
@@ -177,13 +168,14 @@ input[type="range"] { height: 4px; margin: 0; }
   flex: 0 0 auto;
   min-height: 24px;
   padding: 2px 10px;
-  color: #fff;
+  color: var(--ink);
   background: var(--accent);
   border-color: var(--accent);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 700;
 }
 .export-button:hover:not(:disabled) {
+  color: var(--ink);
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
@@ -192,9 +184,6 @@ input[type="range"] { height: 4px; margin: 0; }
 .dirty-dot[hidden] { display: none; }
 .menu-item .dirty-dot { margin-left: auto; }
 
-/* =========================================================
-   ROW 2: DOCKED HORIZONTAL TOOLBAR
-   ========================================================= */
 .tool-strip {
   z-index: 15;
   grid-column: 1 / -1;
@@ -235,7 +224,7 @@ input[type="range"] { height: 4px; margin: 0; }
 }
 .icon-button:hover:not(:disabled) { color: #fff; background: var(--bg-control); }
 .icon-button[aria-pressed="true"], .icon-button:has(input:checked) {
-  color: #fff;
+  color: var(--accent);
   background: var(--accent-tint);
   border-color: var(--accent-border);
 }
@@ -257,7 +246,6 @@ input[type="range"] { height: 4px; margin: 0; }
   background: var(--border-strong);
 }
 
-/* Layer Toggle (Base / Outer) */
 .layer-pills { display: flex; flex: 0 0 auto; height: 26px; }
 .layer-pills label { position: relative; }
 .layer-pills input { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -277,12 +265,11 @@ input[type="range"] { height: 4px; margin: 0; }
 .layer-pills label:first-child span { border-radius: 2px 0 0 2px; }
 .layer-pills label:last-child span { border-left: 0; border-radius: 0 2px 2px 0; }
 .layer-pills input:checked + span {
-  color: #fff;
+  color: var(--accent);
   background: var(--accent-tint);
   border-color: var(--accent-border);
 }
 
-/* Layers Dropdown inside Docked Toolbar */
 .layers-menu { position: relative; flex: 0 0 auto; }
 .layers-menu > summary {
   display: flex;
@@ -322,7 +309,6 @@ input[type="range"] { height: 4px; margin: 0; }
 }
 .layers-dropdown button:hover { background: var(--bg-hover); }
 
-/* Color Swatch & Shade Slider */
 .color-swatch {
   flex: 0 0 26px;
   width: 26px;
@@ -355,7 +341,6 @@ input[type="range"] { height: 4px; margin: 0; }
   font: 11px var(--mono);
 }
 
-/* Paint / Orbit Mode Toggle Docked to Far Right of Toolbar */
 .mode-toggle {
   position: static;
   transform: none;
@@ -379,13 +364,11 @@ input[type="range"] { height: 4px; margin: 0; }
 }
 .mode-toggle button:first-child { border-right: 1px solid var(--border-strong); }
 .mode-toggle button[aria-pressed="true"] {
-  color: #fff;
+  color: var(--ink);
   background: var(--accent);
+  font-weight: 600;
 }
 
-/* =========================================================
-   ROW 3: LEFT UV PANEL, CENTER VIEWPORT, RIGHT INSPECTOR
-   ========================================================= */
 .side-panel { min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-panel); }
 .left-panel {
   grid-column: 1;
@@ -396,49 +379,49 @@ input[type="range"] { height: 4px; margin: 0; }
 }
 .right-panel {
   grid-column: 3;
-grid-row: 3;
-display: flex;
-flex-direction: column;
-overflow-y: auto;
-border-left: 1px solid var(--border);
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border-left: 1px solid var(--border);
 }
+
 .viewport {
-position: relative;
-grid-column: 2;
-grid-row: 3;
-min-width: 0;
-min-height: 0;
-overflow: hidden;
-background: #121417;
+  position: relative;
+  grid-column: 2;
+  grid-row: 3;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #121417;
 }
 #preview canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #preview-empty {
-position: absolute;
-z-index: 2;
-inset: 0;
-display: grid;
-place-items: center;
-color: var(--text-muted);
-pointer-events: none;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  pointer-events: none;
 }
 #preview-empty[hidden] { display: none; }
+
 .viewport-hint, .view-badge {
-position: absolute;
-z-index: 3;
-bottom: 6px;
-padding: 2px 6px;
-color: var(--text-muted);
-background: rgba(20, 22, 25, 0.88);
-border: 1px solid var(--border);
-border-radius: 2px;
-font-size: 10px;
-pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  bottom: 6px;
+  padding: 2px 6px;
+  color: var(--text-muted);
+  background: rgba(20, 22, 25, 0.88);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-size: 10px;
+  pointer-events: none;
 }
 .viewport-hint { left: 8px; }
 .view-badge { right: 8px; color: #cbd5e1; font: 10px var(--mono); }
-/* =========================================================
-LEFT PANEL: UV & TEXTURE
-========================================================= */
+
 .panel-heading {
 display: flex;
 min-height: 28px;
@@ -466,7 +449,7 @@ border: 1px solid var(--border);
 font: 10px var(--mono);
 }
 .zoom-controls button[aria-pressed="true"] {
-color: #fff;
+color: var(--accent);
 background: var(--accent-tint);
 border-color: var(--accent-border);
 }
@@ -529,9 +512,6 @@ flex: 1;
 padding: 2px 4px;
 font-size: 10.5px;
 }
-/* =========================================================
-RIGHT PANEL: MESH, LEVEL, OUTLINER & COMPLEXITY
-========================================================= */
 .mesh-section, .outliner-section { flex: 0 0 auto; }
 .property-row {
 display: flex;
@@ -598,7 +578,7 @@ cursor: pointer;
 .segmented label:first-of-type span { border-radius: 2px 0 0 2px; }
 .segmented label:last-of-type span { border-radius: 0 2px 2px 0; }
 .segmented input:checked + span {
-color: #fff;
+color: var(--accent);
 background: var(--accent-tint);
 border-color: var(--accent-border);
 }
@@ -621,7 +601,6 @@ font-size: 11px;
 cursor: pointer;
 }
 .rig-options input { width: 13px; height: 13px; margin: 0; }
-/* Outliner */
 .outliner-section details > summary { cursor: pointer; list-style: none; }
 .outliner-section details > summary::-webkit-details-marker { display: none; }
 .outliner-list {
@@ -656,7 +635,6 @@ border-color: transparent;
 .eye-toggle[aria-pressed="true"] { color: var(--accent); }
 .outliner-row:has(.eye-toggle[aria-pressed="false"]) > span { opacity: 0.4; }
 .arm-split[hidden], .arm-single[hidden] { display: none; }
-/* Bottom Status, Complexity Meter & Panel Export Button */
 .panel-status {
 display: flex;
 flex: 1 0 auto;
@@ -694,9 +672,6 @@ width: 100%;
 min-height: 32px;
 margin-top: 2px;
 }
-/* =========================================================
-COLOR PICKER POPOVER
-========================================================= */
 .color-picker {
 position: absolute;
 z-index: 40;
@@ -728,7 +703,7 @@ user-select: none;
 position: relative;
 height: 120px;
 overflow: hidden;
-background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(217 91% 60%));
+background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(38 100% 50%));
 border: 1px solid var(--border-strong);
 cursor: crosshair;
 touch-action: none;
@@ -759,9 +734,6 @@ font: 11px var(--mono);
 .recent-colors { display: flex; flex-direction: column; gap: 4px; color: var(--text-muted); font-size: 10px; }
 #recent-swatches { display: flex; min-height: 22px; gap: 4px; }
 #recent-swatches button { width: 22px; min-height: 22px; padding: 0; border-radius: 2px; }
-/* =========================================================
-QUEST BROWSER & TOUCHSCREEN ERGONOMICS (pointer: coarse)
-========================================================= */
 @media (pointer: coarse) {
 .tool { grid-template-rows: 40px 44px minmax(0, 1fr); }
 button, .menu > summary, .menu-item, .layers-menu > summary { min-height: 36px; }
@@ -778,9 +750,6 @@ button, .menu > summary, .menu-item, .layers-menu > summary { min-height: 36px; 
 .outliner-row { height: 34px; }
 .eye-toggle { width: 34px; min-width: 34px; height: 34px; min-height: 34px; }
 }
-/* =========================================================
-RESPONSIVE DRAWERS (< 1060px / Narrow Quest Windows)
-========================================================= */
 @media (max-width: 1060px) {
 .tool { grid-template-columns: minmax(0, 1fr); }
 .viewport { grid-column: 1; grid-row: 3; }
@@ -800,9 +769,10 @@ box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
 .tool[data-drawer="mesh"] .right-panel { display: flex; }
 .tool[data-drawer="uv"] .drawer-buttons [data-drawer="uv"],
 .tool[data-drawer="mesh"] .drawer-buttons [data-drawer="mesh"] {
-color: #fff;
+color: var(--ink);
 background: var(--accent);
 border-color: var(--accent);
+font-weight: 600;
 }
 .color-picker { left: 10px; top: 76px; }
 }
