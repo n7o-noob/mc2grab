@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#17191c">
+  <meta name="theme-color" content="#0e0f11">
   <title>mc2grab</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css">
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
@@ -20,10 +20,10 @@
     <header class="menu-bar">
       <a class="brand" href="#" aria-label="mc2grab home">
         <svg class="app-mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path fill="#f59e0b" d="M8 1 14 4.5 8 8 2 4.5 8 1Z"/>
-          <path fill="#d97706" d="M2 4.5 8 8v7L2 11.5v-7Z"/>
-          <path fill="#e5a93b" d="M14 4.5 8 8v7l6-3.5v-7Z"/>
-          <path fill="none" stroke="#fff1c2" stroke-opacity=".55" stroke-width=".6" d="M8 1v7m0 7V8m0 0L2 4.5m6 3.5 6-3.5"/>
+          <path fill="#e8a317" d="M8 1 14 4.5 8 8 2 4.5 8 1Z"/>
+          <path fill="#c47f0a" d="M2 4.5 8 8v7L2 11.5v-7Z"/>
+          <path fill="#f0b84a" d="M14 4.5 8 8v7l6-3.5v-7Z"/>
+          <path fill="none" stroke="#fff3c4" stroke-opacity=".5" stroke-width=".6" d="M8 1v7m0 7V8m0 0L2 4.5m6 3.5 6-3.5"/>
         </svg>
         <span>mc2grab</span>
       </a>
@@ -155,7 +155,7 @@
         </button>
       </div>
       <button id="color-swatch" class="color-swatch" type="button" aria-label="Open color picker" title="Brush color"></button>
-      <output id="color-label" class="color-label">#F59E0B</output>
+      <output id="color-label" class="color-label">#E8A317</output>
       <label class="brush-intensity"><span>Shade</span><input id="brush-intensity" type="range" min="0" max="100" value="18"><output id="brush-value">18%</output></label>
       </nav>
       <div class="viewport-hint">Paint mode: draw · Orbit mode: rotate · Scroll: Zoom</div>
@@ -253,9 +253,9 @@
       <header id="picker-header"><strong>Color Picker</strong><button id="picker-close" type="button" aria-label="Close color picker">×</button></header>
       <div class="picker-content">
         <div id="saturation-value" class="saturation-value" role="slider" aria-label="Saturation and brightness" tabindex="0"><span id="sv-marker"></span></div>
-        <label class="range-control"><span>Hue</span><input id="hue-input" type="range" min="0" max="360" value="150"></label>
+        <label class="range-control"><span>Hue</span><input id="hue-input" type="range" min="0" max="360" value="38"></label>
         <label class="range-control"><span>Opacity</span><input id="alpha-input" type="range" min="0" max="255" value="255"><output id="alpha-value">255</output></label>
-        <label class="field-control">Hex<input id="hex-input" type="text" value="#F59E0B" maxlength="7" spellcheck="false"></label>
+        <label class="field-control">Hex<input id="hex-input" type="text" value="#E8A317" maxlength="7" spellcheck="false"></label>
         <div class="recent-colors"><span>Recent Colors</span><div id="recent-swatches"></div></div>
       </div>
     </section>
