@@ -18,15 +18,23 @@
 <body>
   <main class="tool" data-drawer="">
     <header class="menu-bar">
-      <a class="brand" href="#" aria-label="mc2grab home">mc2grab</a>
+      <a class="brand" href="#" aria-label="mc2grab home">
+        <svg class="app-mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path fill="#f59e0b" d="M8 1 14 4.5 8 8 2 4.5 8 1Z"/>
+          <path fill="#d97706" d="M2 4.5 8 8v7L2 11.5v-7Z"/>
+          <path fill="#e5a93b" d="M14 4.5 8 8v7l6-3.5v-7Z"/>
+          <path fill="none" stroke="#fff1c2" stroke-opacity=".55" stroke-width=".6" d="M8 1v7m0 7V8m0 0L2 4.5m6 3.5 6-3.5"/>
+        </svg>
+        <span>mc2grab</span>
+      </a>
       <nav class="menu-list" aria-label="Application menu">
         <details class="menu">
-          <summary>File ▾</summary>
+          <summary>File <span id="file-dirty-dot" class="dirty-dot" hidden>•</span> ▾</summary>
           <div class="menu-dropdown" role="menu">
             <button type="button" class="menu-item" data-command="open">Open PNG…</button>
             <button id="sample-button" type="button" class="menu-item">Load Template</button>
             <div class="menu-separator"></div>
-            <button id="save-png" type="button" class="menu-item" disabled>Save Edited PNG</button>
+            <button id="save-png" type="button" class="menu-item" disabled>Save PNG <span id="save-dirty-dot" class="dirty-dot" hidden>•</span></button>
             <button type="button" class="menu-item" data-command="export">Export .level</button>
           </div>
         </details>
@@ -35,10 +43,6 @@
           <div class="menu-dropdown" role="menu">
             <button type="button" class="menu-item" data-command="undo">Undo <kbd>Ctrl+Z</kbd></button>
             <button type="button" class="menu-item" data-command="redo">Redo <kbd>Ctrl+Y</kbd></button>
-            <div class="menu-separator"></div>
-            <button type="button" class="menu-item" data-command="copy-base">Copy Base → Outer</button>
-            <button type="button" class="menu-item" data-command="merge-outer">Merge Outer → Base</button>
-            <button type="button" class="menu-item" data-command="clear-outer">Clear Outer Layer</button>
           </div>
         </details>
         <details class="menu">
@@ -57,14 +61,46 @@
           </div>
         </details>
       </nav>
+      <div class="drawer-buttons" aria-label="Panel drawers">
+        <button type="button" data-drawer="uv" aria-pressed="false">UV Map</button>
+        <button type="button" data-drawer="mesh" aria-pressed="false">Mesh &amp; Export</button>
+      </div>
       <div class="menu-status">
         <output id="preview-stats" class="stats" aria-live="polite">0 blks · 0 cmplx · 0/20 trans</output>
-        <button id="export-button" class="export-button" type="button" disabled>Export .level</button>
       </div>
       <input id="skin-file" class="file-input" type="file" accept="image/png,.png">
     </header>
 
-    <nav class="tool-strip" aria-label="Editor tools">
+    <aside id="uv-panel" class="side-panel left-panel" aria-label="UV and texture">
+      <div class="panel-heading">
+        <h2>UV &amp; TEXTURE <span>(64×64)</span></h2>
+        <div class="zoom-controls" aria-label="UV zoom">
+          <button type="button" data-uv-zoom="1" aria-pressed="true">1x</button>
+          <button type="button" data-uv-zoom="2" aria-pressed="false">2x</button>
+          <button type="button" data-uv-zoom="4" aria-pressed="false">4x</button>
+        </div>
+      </div>
+      <div class="uv-options">
+        <label for="uv-guide">Guide</label>
+        <select id="uv-guide" aria-label="UV guide layer">
+          <option value="base">Base</option>
+          <option value="outer">Outer</option>
+          <option value="off">Off</option>
+        </select>
+        <output id="uv-position">—</output>
+      </div>
+      <div class="uv-scroll">
+        <canvas id="uv-canvas" width="512" height="512" aria-label="Editable 64 by 64 skin texture"></canvas>
+      </div>
+    </aside>
+
+    <section id="preview" class="viewport" aria-label="3D skin editor viewport">
+      <div id="preview-empty">Open a skin PNG or load the template to begin.</div>
+      <div class="mode-toggle" role="group" aria-label="Viewport interaction mode">
+        <button type="button" data-editor-mode="paint" aria-pressed="true">Paint</button>
+        <button type="button" data-editor-mode="orbit" aria-pressed="false">Orbit</button>
+      </div>
+      <nav class="tool-strip" aria-label="Editor tools">
       <div class="icon-group">
         <button type="button" class="icon-button" data-tool="orbit" aria-label="Orbit Camera" title="Orbit Camera" aria-pressed="true">
           <i data-lucide="rotate-3d" aria-hidden="true"></i>
@@ -97,11 +133,18 @@
         <label><input type="radio" name="edit-layer" value="base" checked><span>Base</span></label>
         <label><input type="radio" name="edit-layer" value="outer"><span>Outer</span></label>
       </div>
+      <details class="layers-menu">
+        <summary>Layers ▾</summary>
+        <div class="layers-dropdown">
+          <button id="copy-base" type="button">Copy Base → Outer</button>
+          <button id="merge-outer" type="button">Merge Outer → Base</button>
+          <button id="clear-outer" type="button">Clear Outer</button>
+        </div>
+      </details>
       <label class="icon-button outer-eye" title="Show / hide outer layer" aria-label="Show / hide outer layer">
         <input id="show-outer" type="checkbox" checked>
         <span id="outer-eye-icon"><i data-lucide="eye" aria-hidden="true"></i></span>
       </label>
-      <button id="color-swatch" class="color-swatch" type="button" aria-label="Open color picker" title="Brush color"></button>
       <span class="toolbar-divider" aria-hidden="true"></span>
       <div class="icon-group">
         <button id="undo-button" type="button" class="icon-button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
@@ -111,51 +154,17 @@
           <i data-lucide="redo-2" aria-hidden="true"></i>
         </button>
       </div>
+      <button id="color-swatch" class="color-swatch" type="button" aria-label="Open color picker" title="Brush color"></button>
+      <output id="color-label" class="color-label">#F59E0B</output>
       <label class="brush-intensity"><span>Shade</span><input id="brush-intensity" type="range" min="0" max="100" value="18"><output id="brush-value">18%</output></label>
-      <output id="color-label" class="color-label">#00FF80</output>
-    </nav>
-
-    <aside id="uv-panel" class="side-panel left-panel" aria-label="UV and texture">
-      <div class="panel-heading">
-        <h2>UV &amp; TEXTURE <span>(64×64)</span></h2>
-        <div class="zoom-controls" aria-label="UV zoom">
-          <button type="button" data-uv-zoom="1" aria-pressed="true">1x</button>
-          <button type="button" data-uv-zoom="2" aria-pressed="false">2x</button>
-          <button type="button" data-uv-zoom="4" aria-pressed="false">4x</button>
-        </div>
-      </div>
-      <div class="uv-options">
-        <label for="uv-guide">Guide</label>
-        <select id="uv-guide" aria-label="UV guide layer">
-          <option value="base">Base</option>
-          <option value="outer">Outer</option>
-          <option value="off">Off</option>
-        </select>
-        <output id="uv-position">—</output>
-      </div>
-      <div class="uv-scroll">
-        <canvas id="uv-canvas" width="512" height="512" aria-label="Editable 64 by 64 skin texture"></canvas>
-      </div>
-      <div class="texture-actions">
-        <button id="copy-base" type="button" title="Copy Base to Outer">Base → Outer</button>
-        <button id="merge-outer" type="button" title="Merge Outer to Base">Merge → Base</button>
-        <button id="clear-outer" type="button" title="Clear Outer Layer">Clear Outer</button>
-      </div>
-    </aside>
-
-    <section id="preview" class="viewport" aria-label="3D skin editor viewport">
-      <div id="preview-empty">Open a skin PNG or load the template to begin.</div>
-      <div class="viewport-hint">LMB: Paint / Orbit · RMB: Rotate · Scroll: Zoom</div>
+      </nav>
+      <div class="viewport-hint">Paint mode: draw · Orbit mode: rotate · Scroll: Zoom</div>
       <div id="view-badge" class="view-badge">— FPS · BASE</div>
     </section>
 
     <aside id="right-panel" class="side-panel right-panel" aria-label="Mesh and outliner">
       <section id="mesh-section" class="mesh-section">
-        <h2 class="panel-heading">MESH &amp; EXPORT</h2>
-        <div class="property-row">
-          <label for="level-title">Title</label>
-          <input id="level-title" type="text" maxlength="80" value="Minecraft Skin">
-        </div>
+        <h2 class="panel-heading">MESH GENERATION</h2>
         <div class="property-row">
           <label for="voxel-scale">Scale</label>
           <div class="property-control range-property">
@@ -198,39 +207,47 @@
         </div>
       </section>
 
-      <section id="outliner-section" class="outliner-section">
-        <h2 class="panel-heading">OUTLINER</h2>
+      <section id="level-rig-section" class="level-rig-section">
+        <h2 class="panel-heading">LEVEL &amp; RIG</h2>
+        <div class="property-row">
+          <label for="level-title">Title</label>
+          <input id="level-title" type="text" maxlength="80" value="Minecraft Skin">
+        </div>
         <div class="rig-options">
+          <label><input id="include-baseplate" type="checkbox" checked><span>Baseplate</span></label>
           <label><input id="split-arm-rig" type="checkbox" checked><span>Split Elbows</span></label>
           <label><input id="back-elbow-pivot" type="checkbox" checked><span>Back Elbow Pivot</span></label>
-          <label><input id="include-baseplate" type="checkbox" checked><span>Baseplate</span></label>
-        </div>
-        <div class="outliner-list" role="tree" aria-label="Level node groups">
-          <label class="outliner-row" role="treeitem"><input type="checkbox" data-limb="Head" checked><i data-lucide="eye" aria-hidden="true"></i><span>Head</span></label>
-          <label class="outliner-row" role="treeitem"><input type="checkbox" data-limb="Torso" checked><i data-lucide="eye" aria-hidden="true"></i><span>Torso</span></label>
-          <label class="outliner-row arm-single" role="treeitem"><input type="checkbox" data-limb="RightArm" checked><i data-lucide="eye" aria-hidden="true"></i><span>RightArm</span></label>
-          <label class="outliner-row arm-single" role="treeitem"><input type="checkbox" data-limb="LeftArm" checked><i data-lucide="eye" aria-hidden="true"></i><span>LeftArm</span></label>
-          <label class="outliner-row arm-split" role="treeitem" hidden><input type="checkbox" data-limb="RightUpperArm" checked><i data-lucide="eye" aria-hidden="true"></i><span>RightUpperArm</span></label>
-          <label class="outliner-row arm-split" role="treeitem" hidden><input type="checkbox" data-limb="RightForearm" checked><i data-lucide="eye" aria-hidden="true"></i><span>RightForearm</span></label>
-          <label class="outliner-row arm-split" role="treeitem" hidden><input type="checkbox" data-limb="LeftUpperArm" checked><i data-lucide="eye" aria-hidden="true"></i><span>LeftUpperArm</span></label>
-          <label class="outliner-row arm-split" role="treeitem" hidden><input type="checkbox" data-limb="LeftForearm" checked><i data-lucide="eye" aria-hidden="true"></i><span>LeftForearm</span></label>
-          <label class="outliner-row" role="treeitem"><input type="checkbox" data-limb="RightLeg" checked><i data-lucide="eye" aria-hidden="true"></i><span>RightLeg</span></label>
-          <label class="outliner-row" role="treeitem"><input type="checkbox" data-limb="LeftLeg" checked><i data-lucide="eye" aria-hidden="true"></i><span>LeftLeg</span></label>
         </div>
       </section>
+
+      <section id="outliner-section" class="outliner-section">
+        <details id="outliner-details" open>
+          <summary class="panel-heading">OUTLINER</summary>
+          <div class="outliner-list" role="tree" aria-label="Level node groups">
+            <div class="outliner-row" role="treeitem"><button type="button" class="eye-toggle" data-limb="Head" aria-label="Hide Head" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>Head</span></div>
+            <div class="outliner-row" role="treeitem"><button type="button" class="eye-toggle" data-limb="Torso" aria-label="Hide Torso" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>Torso</span></div>
+            <div class="outliner-row arm-single" role="treeitem"><button type="button" class="eye-toggle" data-limb="RightArm" aria-label="Hide RightArm" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>RightArm</span></div>
+            <div class="outliner-row arm-single" role="treeitem"><button type="button" class="eye-toggle" data-limb="LeftArm" aria-label="Hide LeftArm" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>LeftArm</span></div>
+            <div class="outliner-row arm-split" role="treeitem" hidden><button type="button" class="eye-toggle" data-limb="RightUpperArm" aria-label="Hide RightUpperArm" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>RightUpperArm</span></div>
+            <div class="outliner-row arm-split" role="treeitem" hidden><button type="button" class="eye-toggle" data-limb="RightForearm" aria-label="Hide RightForearm" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>RightForearm</span></div>
+            <div class="outliner-row arm-split" role="treeitem" hidden><button type="button" class="eye-toggle" data-limb="LeftUpperArm" aria-label="Hide LeftUpperArm" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>LeftUpperArm</span></div>
+            <div class="outliner-row arm-split" role="treeitem" hidden><button type="button" class="eye-toggle" data-limb="LeftForearm" aria-label="Hide LeftForearm" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>LeftForearm</span></div>
+            <div class="outliner-row" role="treeitem"><button type="button" class="eye-toggle" data-limb="RightLeg" aria-label="Hide RightLeg" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>RightLeg</span></div>
+            <div class="outliner-row" role="treeitem"><button type="button" class="eye-toggle" data-limb="LeftLeg" aria-label="Hide LeftLeg" aria-pressed="true"><i data-lucide="eye" aria-hidden="true"></i></button><span>LeftLeg</span></div>
+          </div>
+        </details>
+      </section>
       <div class="panel-status">
-        <p id="transparent-count" aria-live="polite">0/20 transparent blocks</p>
+        <div id="complexity-meter" class="complexity-meter safe" role="meter" aria-label="Level complexity budget" aria-valuemin="0" aria-valuemax="15000" aria-valuenow="0">
+          <div class="complexity-label"><span id="complexity-count">0 / 15,000</span><span id="transparent-budget">0 / 20 transparent</span></div>
+          <div class="complexity-segments" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <button id="export-button" class="export-button" type="button" disabled>Export .level</button>
         <p id="trans-warning" class="warning" role="status"></p>
         <p id="file-status" role="status" aria-live="polite"></p>
         <p id="export-status" role="status" aria-live="polite"></p>
       </div>
     </aside>
-
-    <nav class="mobile-drawers" aria-label="Mobile panels">
-      <button type="button" data-drawer="uv" aria-pressed="false">UV</button>
-      <button type="button" data-drawer="mesh" aria-pressed="false">Mesh</button>
-      <button type="button" data-drawer="outliner" aria-pressed="false">Outliner</button>
-    </nav>
 
     <section id="color-picker" class="color-picker" aria-label="Color picker" hidden>
       <header id="picker-header"><strong>Color Picker</strong><button id="picker-close" type="button" aria-label="Close color picker">×</button></header>
@@ -238,7 +255,7 @@
         <div id="saturation-value" class="saturation-value" role="slider" aria-label="Saturation and brightness" tabindex="0"><span id="sv-marker"></span></div>
         <label class="range-control"><span>Hue</span><input id="hue-input" type="range" min="0" max="360" value="150"></label>
         <label class="range-control"><span>Opacity</span><input id="alpha-input" type="range" min="0" max="255" value="255"><output id="alpha-value">255</output></label>
-        <label class="field-control">Hex<input id="hex-input" type="text" value="#00FF80" maxlength="7" spellcheck="false"></label>
+        <label class="field-control">Hex<input id="hex-input" type="text" value="#F59E0B" maxlength="7" spellcheck="false"></label>
         <div class="recent-colors"><span>Recent Colors</span><div id="recent-swatches"></div></div>
       </div>
     </section>

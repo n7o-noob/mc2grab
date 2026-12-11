@@ -7,9 +7,13 @@
     splitArms: $("split-arm-rig"), backElbowPivot: $("back-elbow-pivot"), tolerance: $("color-tolerance"),
     toleranceValue: $("tolerance-value"), baseplate: $("include-baseplate"),
     showOuter: $("show-outer"), mirrorToggle: $("mirror-toggle"),
-    armDetection: $("arm-detection"), transparent: $("transparent-count"),
+    armDetection: $("arm-detection"),
     warning: $("trans-warning"), title: $("level-title"), export: $("export-button"),
     exportStatus: $("export-status"), stats: $("preview-stats"),
+    modeButtons: [...document.querySelectorAll("[data-editor-mode]")],
+    fileDirtyDot: $("file-dirty-dot"), saveDirtyDot: $("save-dirty-dot"),
+    complexityMeter: $("complexity-meter"), complexityCount: $("complexity-count"),
+    transparentBudget: $("transparent-budget"),
     toolButtons: [...document.querySelectorAll("[data-tool]")],
     brushIntensity: $("brush-intensity"), brushValue: $("brush-value"),
     colorSwatch: $("color-swatch"), colorLabel: $("color-label"),
@@ -23,9 +27,10 @@
   const faces = ["top", "bottom", "right", "front", "left", "back"];
   const zeroRotation = { x: 0, y: 0, z: 0, w: 1 };
   let skinPixels = null, meshingPixels = null, three = null, lastBuild = null, detectedSlim = false;
-  let activeTool = "orbit", editLayer = "base", gridVisible = true, outerVisible = true;
-  let activeColor = { r: 0, g: 255, b: 128, a: 255 }, hsv = { h: 150, s: 1, v: 1 };
+  let activeTool = "pencil", editorMode = "paint", editLayer = "base", gridVisible = true, outerVisible = true;
+  let activeColor = { r: 245, g: 158, b: 11, a: 255 }, hsv = { h: 38, s: .96, v: .96 };
   let undoStack = [], redoStack = [], strokeStart = null, strokeChanged = false;
+  let pixelsDirty = false;
   let paintingPointer = null, uvPaintingPointer = null, lastPaintPoint = null, lastUVPoint = null;
   let uvSource = null, recentColors = [], pickerDrag = null, lastPreviewScale = null;
 
@@ -733,7 +738,8 @@
         if (obj.geometry && obj.geometry !== three.boxGeo && obj.geometry !== three.edgeGeo) obj.geometry.dispose();
       });
     }
-    const vis = new Map([...document.querySelectorAll("[data-limb]")].map((el) => [el.dataset.limb, el.checked]));
+    const vis = new Map([...document.querySelectorAll("[data-limb]")].map((el) =>
+      [el.dataset.limb, el.getAttribute("aria-pressed") === "true"]));
     for (const part of built.previews) {
       const group = new THREE.Group();
       group.visible = vis.get(part.name) !== false;
@@ -793,7 +799,6 @@
   function syncArmVisibilityControls() {
     document.querySelectorAll(".arm-single").forEach((label) => { label.hidden = ui.splitArms.checked; });
     document.querySelectorAll(".arm-split").forEach((label) => { label.hidden = !ui.splitArms.checked; });
-    refreshIcons();
   }
 
   function refreshIcons() {
@@ -808,6 +813,24 @@
     refreshIcons();
   }
 
+  function updateComplexityMeter(complexity, transparent) {
+    const ratio = Math.max(complexity / 15000, transparent / 20);
+    const filled = Math.min(10, Math.ceil(ratio * 10));
+    const state = complexity > 15000 || transparent > 20 ? "over" : ratio >= .65 ? "high" : "safe";
+    ui.complexityMeter.classList.remove("safe", "high", "over");
+    ui.complexityMeter.classList.add(state);
+    ui.complexityMeter.setAttribute("aria-valuenow", `${Math.min(complexity, 15000)}`);
+    ui.complexityCount.textContent = `${complexity.toLocaleString()} / 15,000`;
+    ui.transparentBudget.textContent = `${transparent} / 20 transparent`;
+    ui.complexityMeter.querySelectorAll(".complexity-segments i").forEach((segment, index) =>
+      segment.classList.toggle("filled", index < filled));
+  }
+
+  function updateDirtyIndicator() {
+    ui.fileDirtyDot.hidden = !pixelsDirty;
+    ui.saveDirtyDot.hidden = !pixelsDirty;
+  }
+
   function paintRange(input) {
     const min = Number(input.min), max = Number(input.max);
     input.style.setProperty("--range-progress", `${(Number(input.value) - min) / (max - min) * 100}%`);
@@ -817,11 +840,11 @@
     if (!skinPixels) return;
     lastBuild = makeLevel();
     renderPreview(lastBuild);
-    ui.transparent.textContent = `Transparent Blocks Used: ${lastBuild.counts.transparent} / 20`;
     ui.warning.textContent = lastBuild.counts.overflow
       ? `${lastBuild.counts.overflow} extra transparent patches converted to opaque to stay under GRAB's limit.`
       : "";
     ui.stats.textContent = `${lastBuild.counts.static + 2} blks · ${lastBuild.complexity} cmplx · ${lastBuild.counts.transparent}/20 trans`;
+    updateComplexityMeter(lastBuild.complexity, lastBuild.counts.transparent);
     ui.export.disabled = false;
     ui.savePng.disabled = false;
     drawUV();
@@ -842,7 +865,7 @@
     context.drawImage(uvSource, 0, 0, ui.uv.width, ui.uv.height);
     if (ui.uvGuide.value !== "off") {
       const layer = ui.uvGuide.value;
-      const colors = ["#00ff80", "#ffcb6b", "#80baff", "#ff80c0", "#b9a0ff", "#ff8c70"];
+      const colors = ["#f59e0b", "#ffcb6b", "#80baff", "#ff80c0", "#b9a0ff", "#ff8c70"];
       const parts = currentParts();
       context.lineWidth = Math.max(1, ui.uv.width / 512);
       parts.forEach((part, partIndex) => {
@@ -939,6 +962,8 @@
       redoStack = [];
       syncHistoryButtons();
       ui.status.textContent = "Skin edited // use Save PNG to keep texture changes";
+      pixelsDirty = true;
+      updateDirtyIndicator();
       updateBuild();
     } else drawUV();
     strokeStart = null;
@@ -971,6 +996,8 @@
     if (!source.length || !skinPixels) return;
     destination.push(new Uint8ClampedArray(skinPixels));
     skinPixels = source.pop();
+    pixelsDirty = true;
+    updateDirtyIndicator();
     syncHistoryButtons();
     ui.status.textContent = redo ? "Edit restored" : "Edit undone";
     updateBuild();
@@ -1259,6 +1286,8 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+      pixelsDirty = false;
+      updateDirtyIndicator();
       ui.status.textContent = "Edited 64×64 PNG saved";
     }, "image/png");
   }
@@ -1315,7 +1344,9 @@
 
   function setActiveTool(tool) {
     activeTool = tool;
+    editorMode = tool === "orbit" ? "orbit" : "paint";
     ui.toolButtons.forEach((button) => button.setAttribute("aria-pressed", `${button.dataset.tool === tool}`));
+    ui.modeButtons.forEach((button) => button.setAttribute("aria-pressed", `${button.dataset.editorMode === editorMode}`));
   }
 
   function processSkinImage(image, label) {
@@ -1331,6 +1362,8 @@
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(image, 0, 0, 64, 64);
     skinPixels = new Uint8ClampedArray(ctx.getImageData(0, 0, 64, 64).data);
+    pixelsDirty = false;
+    updateDirtyIndicator();
     undoStack = [];
     redoStack = [];
     syncHistoryButtons();
@@ -1449,13 +1482,36 @@
     ui.brushValue.value = `${ui.brushIntensity.value}%`;
   });
   ui.toolButtons.forEach((button) => button.addEventListener("click", () => setActiveTool(button.dataset.tool)));
-  $("copy-base").addEventListener("click", () => transferLayer("base", "outer"));
-  $("merge-outer").addEventListener("click", () => transferLayer("outer", "base", true));
-  $("clear-outer").addEventListener("click", () => transferLayer("clear"));
+  ui.modeButtons.forEach((button) => button.addEventListener("click", () => {
+    if (button.dataset.editorMode === "orbit") setActiveTool("orbit");
+    else setActiveTool(activeTool === "orbit" ? "pencil" : activeTool);
+  }));
+  $("copy-base").addEventListener("click", (event) => {
+    transferLayer("base", "outer");
+    event.currentTarget.closest("details")?.removeAttribute("open");
+  });
+  $("merge-outer").addEventListener("click", (event) => {
+    transferLayer("outer", "base", true);
+    event.currentTarget.closest("details")?.removeAttribute("open");
+  });
+  $("clear-outer").addEventListener("click", (event) => {
+    transferLayer("clear");
+    event.currentTarget.closest("details")?.removeAttribute("open");
+  });
   ui.undo.addEventListener("click", () => undoEdit());
   ui.redo.addEventListener("click", () => undoEdit(true));
   ui.title.addEventListener("input", updateBuild);
-  document.querySelectorAll("[data-limb]").forEach((el) => el.addEventListener("change", () => lastBuild && renderPreview(lastBuild)));
+  document.querySelectorAll("[data-limb]").forEach((button) => button.addEventListener("click", () => {
+    const visible = button.getAttribute("aria-pressed") !== "true";
+    button.setAttribute("aria-pressed", `${visible}`);
+    button.setAttribute("aria-label", `${visible ? "Hide" : "Show"} ${button.dataset.limb}`);
+    const icon = document.createElement("i");
+    icon.setAttribute("data-lucide", visible ? "eye" : "eye-off");
+    icon.setAttribute("aria-hidden", "true");
+    button.replaceChildren(icon);
+    refreshIcons();
+    if (lastBuild) renderPreview(lastBuild);
+  }));
   ui.export.addEventListener("click", exportLevel);
   $("uv-guide").addEventListener("change", drawUV);
   document.querySelectorAll("[data-uv-zoom]").forEach((button) => button.addEventListener("click", () => {
@@ -1464,15 +1520,22 @@
     document.querySelectorAll("[data-uv-zoom]").forEach((option) =>
       option.setAttribute("aria-pressed", `${option === button}`));
   }));
-  document.querySelectorAll(".mobile-drawers [data-drawer]").forEach((button) => button.addEventListener("click", () => {
+  const drawerButtons = [...document.querySelectorAll(".drawer-buttons [data-drawer]")];
+  const setDrawer = (drawer) => {
     const tool = document.querySelector(".tool");
-    const drawer = tool.dataset.drawer === button.dataset.drawer ? "" : button.dataset.drawer;
     tool.dataset.drawer = drawer;
-    document.querySelectorAll(".mobile-drawers [data-drawer]").forEach((option) =>
-      option.setAttribute("aria-pressed", `${option.dataset.drawer === drawer}`));
+    drawerButtons.forEach((button) =>
+      button.setAttribute("aria-pressed", `${button.dataset.drawer === drawer}`));
+  };
+  drawerButtons.forEach((button) => button.addEventListener("click", () => {
+    const current = document.querySelector(".tool").dataset.drawer;
+    setDrawer(current === button.dataset.drawer ? "" : button.dataset.drawer);
   }));
+  const outlinerMedia = window.matchMedia("(max-width: 1100px)");
+  const syncOutlinerDefault = () => { $("outliner-details").open = !outlinerMedia.matches; };
+  syncOutlinerDefault();
+  outlinerMedia.addEventListener("change", syncOutlinerDefault);
   document.querySelectorAll("[data-command]").forEach((button) => button.addEventListener("click", () => {
-    const tool = document.querySelector(".tool");
     const action = button.dataset.command;
     if (action === "undo") undoEdit();
     else if (action === "redo") undoEdit(true);
@@ -1487,9 +1550,7 @@
       ui.baseplate.checked = !ui.baseplate.checked;
       updateBuild();
     } else if (action === "drawer-uv" || action === "drawer-mesh") {
-      tool.dataset.drawer = action === "drawer-uv" ? "uv" : "mesh";
-      document.querySelectorAll(".mobile-drawers [data-drawer]").forEach((option) =>
-        option.setAttribute("aria-pressed", `${option.dataset.drawer === tool.dataset.drawer}`));
+      setDrawer(action === "drawer-uv" ? "uv" : "mesh");
     }
     button.closest("details")?.removeAttribute("open");
   }));
@@ -1596,6 +1657,7 @@
   ui.scaleValue.value = Number(ui.scale.value).toFixed(2);
   ui.uv.style.width = "216px";
   syncArmVisibilityControls();
+  setActiveTool("pencil");
   refreshIcons();
   window.addEventListener("error", (event) => console.error("[app]", event.message));
 })();
